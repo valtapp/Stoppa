@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stoppa</string>
+    <string name="accessibility_label">Stoppa — bloqueur de distractions</string>
+    <string name="accessibility_summary">Bloque les applis et les sites que vous avez choisis</string>
+    <string name="accessibility_description">Stoppa utilise ce service pour voir quelle application est affichée à l\'écran et bloquer celles que vous avez choisies, ainsi que les sites interdits dans le navigateur. Stoppa ne lit pas vos messages, ne capture pas l\'écran et n\'envoie rien sur Internet : tout reste sur ce téléphone.</string>
+    <string name="channel_status_name">Protection Stoppa</string>
+    <string name="channel_status_desc">Affiche l\'état du blocage en cours</string>
+    <string name="channel_alert_name">Alertes de blocage</string>
+    <string name="channel_alert_desc">Prévenir quand un blocage démarre ou s\'arrête</string>
+</resources>
