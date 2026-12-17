@@ -1,0 +1,119 @@
+name: Import et première publication Stoppa
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Importer le code source
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/src.tgz "https://tmpfiles.org/dl/1797549685.097eabfb3db9ece4/w4AqGqD3spdJ/src.tgz"
+          echo "78a05289bfef463799ce49308ed477545d6b8beb87f8aaaff44021d71dc1889a  /tmp/src.tgz" | sha256sum -c -
+          tar xzf /tmp/src.tgz -C .
+          ls -la
+
+      - name: Enregistrer le code source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Code source Stoppa 1.0.0"
+          git push origin HEAD:main
+
+      - name: Retirer le script d'import
+        run: |
+          set -euo pipefail
+          git rm -q .github/workflows/seed.yml
+          git commit -m "Retirer le script d'import"
+          git push origin HEAD:main
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Installer le SDK Android
+        uses: android-actions/setup-android@v3
+
+      - name: Composants Android nécessaires
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Installer Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Tests et APK release signé
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Publier la release GitHub et le fichier de version JSON
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts | head -1)
+          APK="Stoppa-${VERSION}-android.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          SIZE=$(stat -c %s "$APK")
+          SIGNER=$(apksigner verify --print-certs "$APK" | grep -m1 'SHA-256 digest' | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
+          TAG="v${VERSION}"
+          NOTES="Stoppa ${VERSION} — bloqueur d'applis et de sites, gratuit, illimité, sans publicité ni compte. versionCode ${CODE}."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --title "Stoppa ${VERSION}" --notes "$NOTES"
+          fi
+          python3 - "$VERSION" "$CODE" "$SHA" "$SIZE" "$SIGNER" "$GITHUB_REPOSITORY" <<'PY'
+          import datetime, json, sys
+          version, code, sha, size, signer, repo = sys.argv[1:7]
+          now = datetime.datetime.now(datetime.timezone.utc)
+          url = f"https://github.com/{repo}/releases/download/v{version}/Stoppa-{version}-android.apk"
+          data = {
+              "schemaVersion": 1,
+              "platform": "android",
+              "app": "Stoppa",
+              "latest": version,
+              "versionCode": int(code),
+              "minSupported": "0.0.0",
+              "message": None,
+              "downloadUrl": url,
+              "sha256": sha,
+              "size": int(size),
+              "releasedAt": now.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+              "changelog": [
+                  "Première version de Stoppa : blocage des applis et des sites, liste noire / liste blanche, mots-clés et filtre adulte, plannings par heures, jours, dates précises et Wi-Fi, limites de temps d'écran, mode strict et statistiques.",
+                  "Gratuit et illimité : aucune publicité, aucun abonnement, aucun achat, aucun compte. Tout reste sur le téléphone.",
+                  f"Build release signé avec la clé Stoppa, versionCode {code}."
+              ],
+              "androidSignerSha256": signer,
+              "minAndroid": "8.0",
+              "verifiedAt": now.strftime("%Y-%m-%d")
+          }
+          with open("stoppa-release.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+          if ! git diff --quiet -- stoppa-release.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add stoppa-release.json
+            git commit -m "Mise à jour du fichier de version ${VERSION}"
+            git push origin HEAD:main
+          fi
