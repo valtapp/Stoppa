@@ -1,40 +1,25 @@
-name: Import et première publication Stoppa
+name: Build et publication Stoppa
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'stoppa-release.json'
+      - 'README.md'
+      - '.github/**'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  seed:
+  release:
     runs-on: ubuntu-latest
     steps:
-      - name: Récupérer le dépôt
+      - name: Récupérer le code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Importer le code source
-        run: |
-          set -euo pipefail
-          curl -fsSL -o /tmp/src.tgz "https://tmpfiles.org/dl/1797549685.097eabfb3db9ece4/w4AqGqD3spdJ/src.tgz"
-          echo "78a05289bfef463799ce49308ed477545d6b8beb87f8aaaff44021d71dc1889a  /tmp/src.tgz" | sha256sum -c -
-          tar xzf /tmp/src.tgz -C .
-          rm -f .github/workflows/build-release.yml
-          ls -la
-
-      - name: Enregistrer le code source
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Code source Stoppa 1.0.0"
-          git pull --rebase origin main
-          git push origin HEAD:main
 
       - name: Installer Java 17
         uses: actions/setup-java@v4
@@ -42,16 +27,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Installer le SDK Android
-        uses: android-actions/setup-android@v3
-
-      - name: Composants Android nécessaires
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
-
-      - name: Installer Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+      - name: Installer le SDK Android et Gradle 8.7
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          mkdir -p "$ANDROID_HOME/cmdline-tools" "$HOME/gradle-dist"
+          curl -fsSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-8.7-bin.zip"
+          unzip -q /tmp/gradle.zip -d "$HOME/gradle-dist"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_PATH"
+          echo "$HOME/gradle-dist/gradle-8.7/bin" >> "$GITHUB_PATH"
 
       - name: Tests et APK release signé
         run: gradle testDebugUnitTest assembleRelease --no-daemon
