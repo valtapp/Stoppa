@@ -33,6 +33,7 @@ class SitesActivity : AppCompatActivity() {
         container = Ui.vbox(this)
         val scroll = ScrollView(this).apply {
             isFillViewport = true
+            isVerticalScrollBarEnabled = false
             addView(container, android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -50,14 +51,14 @@ class SitesActivity : AppCompatActivity() {
         container.removeAllViews()
 
         container.addView(Ui.tv(ctx, "Profil · ${p.name}", 14f, Ui.MUTED).apply {
-            setPadding(0, Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 8f))
+            setPadding(0, Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 12f))
         })
         if (locked) {
-            val banner = Ui.card(ctx, pad = 14).apply {
+            val banner = Ui.card(ctx, pad = 16).apply {
                 setCardBackgroundColor(Ui.ACCENT_SOFT)
                 setStrokeColor(Ui.ACCENT)
             }
-            banner.addView(Ui.tv(ctx, "🔒 Mode strict actif : les règles de sites sont verrouillées jusqu'à la fin.", 14f, Ui.TEXT, bold = true))
+            banner.addView(Ui.tv(ctx, "Mode strict actif : les règles de sites sont verrouillées jusqu'à la fin.", 14f, Ui.TEXT, bold = true))
             container.addView(banner)
         }
 
@@ -154,7 +155,7 @@ class SitesActivity : AppCompatActivity() {
         container.addView(Ui.tv(
             ctx, "Une page est bloquée si son adresse ou son titre contient l'un de ces mots (ex. « streaming », « paris sportifs »).",
             13f, Ui.MUTED
-        ).apply { setPadding(0, 0, 0, Ui.dp(ctx, 4f)) })
+        ).apply { setPadding(0, 0, 0, Ui.dp(ctx, 8f)) })
         addEntryBox(
             ctx, locked, hint = "ex. casino",
             addLabel = "Ajouter",
@@ -185,7 +186,7 @@ class SitesActivity : AppCompatActivity() {
         }
 
         val info = Ui.card(ctx)
-        info.addView(Ui.tv(ctx, "Bon à savoir", 15f, Ui.TEXT, bold = true))
+        info.addView(Ui.tv(ctx, "Bon à savoir", 16f, Ui.TEXT, bold = true))
         info.addView(Ui.tv(
             ctx,
             "• Le blocage des sites fonctionne dans les navigateurs (Chrome, Firefox, Brave, Samsung Internet, Opera, Edge, DuckDuckGo…) grâce au service d'accessibilité, qui lit l'adresse et le titre affichés.\n" +
@@ -193,45 +194,52 @@ class SitesActivity : AppCompatActivity() {
                 "• Les navigateurs qui cachent l'adresse (navigation privée, certains modes) et les applis qui affichent des pages sans barre d'adresse peuvent limiter la détection. Ajoutez alors l'appli dans « Applis bloquées ».\n" +
                 "• Le filtre adulte n'est pas parfait à 100 % : c'est une aide, pas un contrôle parental infaillible.",
             13.5f, Ui.MUTED
-        ).apply { setPadding(0, Ui.dp(ctx, 6f), 0, 0) })
+        ).apply { setPadding(0, Ui.dp(ctx, 8f), 0, 0) })
         container.addView(info)
     }
 
+    /** Champ et bouton empilés : reste lisible sur écran étroit et avec une grande police. */
     private fun addEntryBox(ctx: android.content.Context, locked: Boolean, hint: String, addLabel: String, onAdd: (String) -> Unit) {
-        val row = Ui.hbox(ctx).apply {
-            setPadding(0, Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 8f))
-        }
+        val box = Ui.vbox(ctx)
         val edit = Ui.editText(ctx, hint, android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI)
         edit.isEnabled = !locked
-        row.addView(edit, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = Ui.dp(ctx, 8f)
+        box.addView(edit, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = 0
             bottomMargin = 0
         })
         val btn = Ui.button(ctx, addLabel)
         btn.isEnabled = !locked
+        if (locked) btn.alpha = 0.5f
         btn.setOnClickListener {
             onAdd(edit.text.toString())
         }
-        row.addView(btn)
-        container.addView(row)
+        box.addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(ctx, 8f)
+        })
+        container.addView(box, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = Ui.dp(ctx, 10f)
+        })
     }
 
     private fun entryRow(ctx: android.content.Context, text: String, locked: Boolean, onDelete: () -> Unit): LinearLayout {
         val row = Ui.hbox(ctx).apply {
-            setPadding(Ui.dp(ctx, 8f), Ui.dp(ctx, 6f), Ui.dp(ctx, 4f), Ui.dp(ctx, 6f))
+            setPadding(Ui.dp(ctx, 8f), Ui.dp(ctx, 6f), Ui.dp(ctx, 0f), Ui.dp(ctx, 6f))
+            minimumHeight = Ui.dp(ctx, 48f)
         }
-        row.addView(Ui.tv(ctx, text, 15f, Ui.TEXT), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(Ui.tv(ctx, text, 15f, Ui.TEXT), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = Ui.dp(ctx, 8f)
+        })
         val del = Ui.tv(ctx, "✕", 18f, Ui.MUTED, bold = true).apply {
             gravity = Gravity.CENTER
-            setPadding(Ui.dp(ctx, 12f), Ui.dp(ctx, 4f), Ui.dp(ctx, 12f), Ui.dp(ctx, 4f))
+            minimumWidth = Ui.dp(ctx, 44f)
+            minimumHeight = Ui.dp(ctx, 44f)
             if (locked) alpha = 0.3f
             setOnClickListener {
                 if (locked) Toast.makeText(ctx, "Réglages verrouillés par le mode strict.", Toast.LENGTH_SHORT).show()
                 else onDelete()
             }
         }
-        row.addView(del)
+        row.addView(del, LinearLayout.LayoutParams(Ui.dp(ctx, 44f), Ui.dp(ctx, 44f)))
         return row
     }
 

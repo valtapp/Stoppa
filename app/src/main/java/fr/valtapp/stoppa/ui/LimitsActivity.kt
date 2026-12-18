@@ -35,7 +35,10 @@ class LimitsActivity : AppCompatActivity() {
         root.addView(Ui.topBar(this, "Limites quotidiennes") { finish() })
         container = Ui.vbox(this)
         container.setPadding(Ui.dp(this, 18f), 0, Ui.dp(this, 18f), Ui.dp(this, 28f))
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+        }
         scroll.addView(container, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -68,14 +71,14 @@ class LimitsActivity : AppCompatActivity() {
             ctx,
             "Définissez un temps maximum par jour pour une appli. Quand la limite est atteinte, Stoppa bloque l'appli jusqu'au lendemain. L'accès à l'usage est nécessaire pour mesurer le temps d'écran.",
             14f, Ui.MUTED
-        ).apply { setPadding(0, Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 12f)) })
+        ).apply { setPadding(0, Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 14f)) })
 
         if (locked) {
-            val banner = Ui.card(ctx, pad = 14).apply {
+            val banner = Ui.card(ctx, pad = 16).apply {
                 setCardBackgroundColor(Ui.ACCENT_SOFT)
                 setStrokeColor(Ui.ACCENT)
             }
-            banner.addView(Ui.tv(ctx, "🔒 Mode strict actif : les limites sont verrouillées jusqu'à la fin.", 14f, Ui.TEXT, bold = true))
+            banner.addView(Ui.tv(ctx, "Mode strict actif : les limites sont verrouillées jusqu'à la fin.", 14f, Ui.TEXT, bold = true))
             container.addView(banner)
         }
 
@@ -98,7 +101,8 @@ class LimitsActivity : AppCompatActivity() {
         for ((i, app) in sorted.withIndex()) {
             if (i > 0) card.addView(Ui.divider(ctx))
             val row = Ui.hbox(ctx).apply {
-                setPadding(Ui.dp(ctx, 6f), Ui.dp(ctx, 8f), Ui.dp(ctx, 6f), Ui.dp(ctx, 8f))
+                setPadding(Ui.dp(ctx, 6f), Ui.dp(ctx, 10f), Ui.dp(ctx, 6f), Ui.dp(ctx, 10f))
+                minimumHeight = Ui.dp(ctx, 64f)
             }
             val icon = ImageView(ctx).apply { setImageDrawable(app.icon) }
             row.addView(icon, LinearLayout.LayoutParams(Ui.dp(ctx, 38f), Ui.dp(ctx, 38f)).apply { marginEnd = Ui.dp(ctx, 12f) })
@@ -114,9 +118,11 @@ class LimitsActivity : AppCompatActivity() {
                 else -> "Aucune limite"
             }
             col.addView(Ui.tv(ctx, sub, 12.5f, if (limit > 0) Ui.ACCENT else Ui.MUTED).apply {
-                setPadding(0, Ui.dp(ctx, 2f), 0, 0)
+                setPadding(0, Ui.dp(ctx, 3f), 0, 0)
             })
-            row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = Ui.dp(ctx, 8f)
+            })
             val btn = Ui.button(ctx, if (limit > 0) "Modifier" else "Définir", primary = limit == 0, small = true)
             btn.isEnabled = !locked
             if (locked) btn.alpha = 0.4f
@@ -127,7 +133,7 @@ class LimitsActivity : AppCompatActivity() {
                     limitDialog(app)
                 }
             }
-            row.addView(btn)
+            row.addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             card.addView(row)
         }
         if (apps.isEmpty()) {
