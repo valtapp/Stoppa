@@ -105,7 +105,7 @@ object SessionDialogs {
         strictRow.addView(Ui.tv(ctx, " Mode strict", 16f, Ui.TEXT, bold = true).apply {
             setPadding(Ui.dp(ctx, 8f), 0, 0, 0)
             setOnClickListener { strictSwitch.toggle() }
-        })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         col.addView(strictRow)
 
         val strictInfo = Ui.tv(

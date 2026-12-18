@@ -64,11 +64,8 @@ class BlockOverlay(private val service: AccessibilityService) {
 
         val col = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
             setPadding(d(30f), d(30f), d(30f), d(30f))
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            ).apply { gravity = Gravity.CENTER }
         }
 
         val badge = TextView(ctx).apply {
@@ -154,7 +151,17 @@ class BlockOverlay(private val service: AccessibilityService) {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = d(34f) })
 
-        frame.addView(col)
+        // Défilable pour rester lisible sur écran étroit et avec une grande taille de texte.
+        val scroll = android.widget.ScrollView(ctx).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(col, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        frame.addView(scroll, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         return frame
     }
 
