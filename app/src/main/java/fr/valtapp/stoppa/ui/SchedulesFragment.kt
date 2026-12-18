@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -22,7 +23,6 @@ import fr.valtapp.stoppa.data.Schedule
 import fr.valtapp.stoppa.data.StoppaStore
 import fr.valtapp.stoppa.engine.Prefs
 import fr.valtapp.stoppa.engine.ScheduleEngine
-import fr.valtapp.stoppa.engine.SiteRules
 import fr.valtapp.stoppa.engine.WifiHelper
 import fr.valtapp.stoppa.util.Permissions
 
@@ -69,20 +69,15 @@ class SchedulesFragment : Fragment(), Refreshable {
         val profiles = store.getProfiles().associateBy { it.id }
         val locked = Prefs.isStrictActive(ctx)
 
-        col.addView(Ui.tv(ctx, "Plannings", 28f, Ui.TEXT, bold = true).apply {
-            setPadding(0, Ui.dp(ctx, 6f), 0, Ui.dp(ctx, 4f))
-        })
-        col.addView(Ui.tv(
-            ctx, "Bloquez automatiquement selon l'heure, les jours, des dates précises (examens, vacances) ou le réseau Wi-Fi.",
-            14f, Ui.MUTED
-        ).apply { setPadding(0, 0, 0, Ui.dp(ctx, 12f)) })
+        col.addView(Ui.screenTitle(ctx, "Plannings"))
+        col.addView(Ui.screenSubtitle(ctx, "Bloquez automatiquement selon l'heure, les jours, des dates précises (examens, vacances) ou le réseau Wi-Fi."))
 
         if (locked) {
-            val banner = Ui.card(ctx, pad = 14).apply {
+            val banner = Ui.card(ctx, pad = 16).apply {
                 setCardBackgroundColor(Ui.ACCENT_SOFT)
                 setStrokeColor(Ui.ACCENT)
             }
-            banner.addView(Ui.tv(ctx, "🔒 Mode strict actif : les plannings sont verrouillés jusqu'à la fin.", 14f, Ui.TEXT, bold = true))
+            banner.addView(Ui.tv(ctx, "Mode strict actif : les plannings sont verrouillés jusqu'à la fin.", 14f, Ui.TEXT, bold = true))
             col.addView(banner)
         }
 
@@ -123,10 +118,12 @@ class SchedulesFragment : Fragment(), Refreshable {
             val top = Ui.hbox(ctx)
             val titles = Ui.vbox(ctx)
             val nameRow = Ui.hbox(ctx)
-            nameRow.addView(Ui.tv(ctx, s.name, 17f, Ui.TEXT, bold = true))
+            nameRow.addView(Ui.tv(ctx, s.name, 17f, Ui.TEXT, bold = true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             if (activeNow) {
-                nameRow.addView(Ui.tv(ctx, "  EN COURS", 11f, Ui.GREEN, bold = true).apply {
-                    setPadding(Ui.dp(ctx, 6f), 0, 0, 0)
+                nameRow.addView(Ui.badge(ctx, "EN COURS", Ui.GREEN, Ui.GREEN_SOFT).apply {
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        marginStart = Ui.dp(ctx, 8f)
+                    }
                 })
             }
             titles.addView(nameRow)
@@ -151,7 +148,7 @@ class SchedulesFragment : Fragment(), Refreshable {
             top.addView(sw)
             card.addView(top)
 
-            val actions = Ui.hbox(ctx).apply { setPadding(0, Ui.dp(ctx, 12f), 0, 0) }
+            val actions = Ui.hbox(ctx).apply { setPadding(0, Ui.dp(ctx, 14f), 0, 0) }
             val edit = Ui.button(ctx, "Modifier", primary = false, small = true)
             edit.isEnabled = !locked
             if (locked) edit.alpha = 0.4f
@@ -159,7 +156,7 @@ class SchedulesFragment : Fragment(), Refreshable {
                 if (locked) Toast.makeText(ctx, "Réglages verrouillés par le mode strict.", Toast.LENGTH_SHORT).show()
                 else editDialog(activity, s, profiles.keys.toList())
             }
-            actions.addView(edit, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            actions.addView(edit, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = Ui.dp(ctx, 8f)
             })
             val del = Ui.button(ctx, "Supprimer", primary = false, small = true)
@@ -178,7 +175,7 @@ class SchedulesFragment : Fragment(), Refreshable {
                         .show()
                 }
             }
-            actions.addView(del)
+            actions.addView(del, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             card.addView(actions)
             col.addView(card)
         }
@@ -204,19 +201,21 @@ class SchedulesFragment : Fragment(), Refreshable {
 
         val nameEdit = Ui.editText(ctx, "Nom (ex. Travail, Révisions, Nuit)")
         nameEdit.setText(editable.name)
-        col.addView(Ui.tv(ctx, "Nom du planning", 13f, Ui.MUTED, bold = true))
+        col.addView(Ui.fieldLabel(ctx, "Nom du planning"))
         col.addView(nameEdit)
 
-        col.addView(Ui.tv(ctx, "Profil à appliquer", 13f, Ui.MUTED, bold = true).apply { setPadding(0, Ui.dp(ctx, 8f), 0, Ui.dp(ctx, 4f)) })
+        col.addView(Ui.fieldLabel(ctx, "Profil à appliquer"))
         val profileSpinner = Spinner(ctx)
         profileSpinner.adapter = spinnerAdapter(ctx, profiles.map { it.name })
         profileSpinner.setSelection(profiles.indexOfFirst { it.id == editable.profileId }.coerceAtLeast(0))
         col.addView(profileSpinner)
 
-        col.addView(Ui.tv(ctx, "Jours de la semaine", 13f, Ui.MUTED, bold = true).apply { setPadding(0, Ui.dp(ctx, 12f), 0, Ui.dp(ctx, 4f)) })
+        col.addView(Ui.fieldLabel(ctx, "Jours de la semaine"))
+        val daysScroll = HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
+        }
         val daysRow = Ui.hbox(ctx)
         val dayNames = listOf("L", "M", "M", "J", "V", "S", "D")
-        val dayBoxes = ArrayList<android.widget.CheckBox>()
         for (i in 0..6) {
             val cb = android.widget.CheckBox(ctx).apply {
                 text = dayNames[i]
@@ -224,20 +223,18 @@ class SchedulesFragment : Fragment(), Refreshable {
                 setTextColor(Ui.TEXT)
                 buttonTintList = android.content.res.ColorStateList.valueOf(Ui.ACCENT)
                 isChecked = ScheduleEngine.dayEnabled(editable.daysMask, i)
+                setPadding(Ui.dp(ctx, 4f), Ui.dp(ctx, 4f), Ui.dp(ctx, 8f), Ui.dp(ctx, 4f))
                 setOnCheckedChangeListener { _, checked ->
                     daysMask = if (checked) daysMask or (1 shl i) else daysMask and (1 shl i).inv()
                 }
             }
-            dayBoxes.add(cb)
-            daysRow.addView(cb, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            daysRow.addView(cb, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        col.addView(daysRow)
+        daysScroll.addView(daysRow, android.widget.FrameLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        col.addView(daysScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // Heures
-        col.addView(Ui.tv(ctx, "Plage horaire (début = fin : toute la journée)", 13f, Ui.MUTED, bold = true).apply {
-            setPadding(0, Ui.dp(ctx, 12f), 0, Ui.dp(ctx, 4f))
-        })
-        val timeRow = Ui.hbox(ctx)
+        col.addView(Ui.fieldLabel(ctx, "Plage horaire (début = fin : toute la journée)"))
         val startBtn = Ui.button(ctx, "Début ${Formatters.timeHm(startMin)}", primary = false, small = true)
         val endBtn = Ui.button(ctx, "Fin ${Formatters.timeHm(endMin)}", primary = false, small = true)
         startBtn.setOnClickListener {
@@ -252,15 +249,14 @@ class SchedulesFragment : Fragment(), Refreshable {
                 endBtn.text = "Fin ${Formatters.timeHm(endMin)}"
             }, endMin / 60, endMin % 60, true).show()
         }
-        timeRow.addView(startBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = Ui.dp(ctx, 8f) })
-        timeRow.addView(endBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        col.addView(timeRow)
+        col.addView(startBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(ctx, 4f)
+            bottomMargin = Ui.dp(ctx, 6f)
+        })
+        col.addView(endBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // Dates précises
-        col.addView(Ui.tv(ctx, "Période de dates précise (facultatif : examens, vacances)", 13f, Ui.MUTED, bold = true).apply {
-            setPadding(0, Ui.dp(ctx, 12f), 0, Ui.dp(ctx, 4f))
-        })
-        val dateRow = Ui.hbox(ctx)
+        col.addView(Ui.fieldLabel(ctx, "Période de dates précise (facultatif : examens, vacances)"))
         val startDateBtn = Ui.button(ctx, if (dateStart != null) "Du ${Formatters.dateFr(dateStart)}" else "À partir du…", primary = false, small = true)
         val endDateBtn = Ui.button(ctx, if (dateEnd != null) "Au ${Formatters.dateFr(dateEnd)}" else "Jusqu'au…", primary = false, small = true)
         fun pickDate(target: String?, onPicked: (String) -> Unit) {
@@ -288,11 +284,13 @@ class SchedulesFragment : Fragment(), Refreshable {
                 endDateBtn.text = "Au ${Formatters.dateFr(v)}"
             }
         }
-        dateRow.addView(startDateBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = Ui.dp(ctx, 8f) })
-        dateRow.addView(endDateBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        col.addView(dateRow)
+        col.addView(startDateBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(ctx, 4f)
+            bottomMargin = Ui.dp(ctx, 6f)
+        })
+        col.addView(endDateBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         val clearDates = Ui.tv(ctx, "Effacer la période de dates", 13f, Ui.ACCENT, bold = true).apply {
-            setPadding(0, Ui.dp(ctx, 8f), 0, 0)
+            setPadding(0, Ui.dp(ctx, 10f), 0, 0)
             setOnClickListener {
                 dateStart = null
                 dateEnd = null
@@ -303,7 +301,7 @@ class SchedulesFragment : Fragment(), Refreshable {
         col.addView(clearDates)
 
         // Wi-Fi
-        col.addView(Ui.tv(ctx, "Lieu / réseau Wi-Fi", 13f, Ui.MUTED, bold = true).apply { setPadding(0, Ui.dp(ctx, 12f), 0, Ui.dp(ctx, 4f)) })
+        col.addView(Ui.fieldLabel(ctx, "Lieu / réseau Wi-Fi"))
         val wifiSpinner = Spinner(ctx)
         val wifiModes = listOf("Partout (aucune condition de Wi-Fi)", "Seulement sur ces réseaux Wi-Fi", "Sauf sur ces réseaux Wi-Fi")
         wifiSpinner.adapter = spinnerAdapter(ctx, wifiModes)
@@ -322,14 +320,14 @@ class SchedulesFragment : Fragment(), Refreshable {
                 if (ssid == null) {
                     Toast.makeText(ctx, "Aucun Wi-Fi nommé détecté. Vérifiez que le Wi-Fi et la localisation sont activés.", Toast.LENGTH_LONG).show()
                 } else {
-                    val existing = ssidEdit.text.toString().split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                    if (existing.none { it.equals(ssid, true) }) {
-                        ssidEdit.setText((existing + ssid).joinToString(", "))
+                    val existingSsids = ssidEdit.text.toString().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    if (existingSsids.none { it.equals(ssid, true) }) {
+                        ssidEdit.setText((existingSsids + ssid).joinToString(", "))
                     }
                 }
             }
         }
-        col.addView(currentWifiBtn)
+        col.addView(currentWifiBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         col.addView(Ui.tv(
             ctx, "Android exige l'autorisation de localisation pour lire le nom du Wi-Fi. Aucune position n'est enregistrée par Stoppa.",
             12f, Ui.MUTED
@@ -384,7 +382,9 @@ class SchedulesFragment : Fragment(), Refreshable {
                 val v = super.getView(position, convertView, parent) as TextView
                 v.setTextColor(Ui.TEXT)
                 v.textSize = 15f
-                v.setPadding(Ui.dp(ctx, 10f), Ui.dp(ctx, 10f), Ui.dp(ctx, 10f), Ui.dp(ctx, 10f))
+                v.isSingleLine = false
+                v.maxLines = 2
+                v.setPadding(Ui.dp(ctx, 12f), Ui.dp(ctx, 12f), Ui.dp(ctx, 12f), Ui.dp(ctx, 12f))
                 val bg = android.graphics.drawable.GradientDrawable().apply {
                     cornerRadius = Ui.dp(ctx, 12f).toFloat()
                     setColor(Ui.SURFACE2)
