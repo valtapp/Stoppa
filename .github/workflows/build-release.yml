@@ -1,6 +1,10 @@
 name: Build et publication Stoppa
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'stoppa-release.json'
   workflow_dispatch:
 
 permissions:
@@ -14,3 +18,101 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Installer le SDK Android et Gradle 8.7
+        run: |
+          set -eo pipefail
+          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          mkdir -p "$ANDROID_HOME/cmdline-tools" "$HOME/gradle-dist"
+          curl -fsSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          unzip -q /tmp/cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          ( yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null 2>&1 ) || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-8.7-bin.zip"
+          unzip -q /tmp/gradle.zip -d "$HOME/gradle-dist"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_PATH"
+          echo "$HOME/gradle-dist/gradle-8.7/bin" >> "$GITHUB_PATH"
+
+      - name: Tests et APK release signé
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Vérifier la signature (v1, v2, v3) et l'alignement de l'APK
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          zipalign -c -v 4 "$APK"
+          # minSdk 23+ fait ignorer la v1 par apksigner : on force son contrôle.
+          apksigner verify -v --min-sdk-version 21 --print-certs "$APK" | tee /tmp/apksigner.txt
+          for scheme in "v1 scheme (JAR signing)" "v2 scheme (APK Signature Scheme v2)" "v3 scheme (APK Signature Scheme v3)"; do
+            grep -F "Verified using $scheme: true" /tmp/apksigner.txt > /dev/null || { echo "Schéma de signature absent : $scheme"; exit 1; }
+          done
+
+      - name: Publier la release GitHub et le fichier de version JSON
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts | head -1)
+          APK="Stoppa-${VERSION}-android.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          SIZE=$(stat -c %s "$APK")
+          SIGNER=$(apksigner verify --print-certs "$APK" | grep -m1 'SHA-256 digest' | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
+          TAG="v${VERSION}"
+          NOTES="Stoppa ${VERSION} — bloqueur d'applis et de sites, gratuit, illimité, sans publicité ni compte. versionCode ${CODE}. Interface entièrement revue (Material 3 sombre, accent corail) et correction des textes superposés. Signature v1 + v2 + v3 avec la clé Stoppa."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --title "Stoppa ${VERSION}" --notes "$NOTES"
+          fi
+          python3 - "$VERSION" "$CODE" "$SHA" "$SIZE" "$SIGNER" "$GITHUB_REPOSITORY" <<'PY'
+          import datetime, json, sys
+          version, code, sha, size, signer, repo = sys.argv[1:7]
+          now = datetime.datetime.now(datetime.timezone.utc)
+          url = f"https://github.com/{repo}/releases/download/v{version}/Stoppa-{version}-android.apk"
+          data = {
+              "schemaVersion": 1,
+              "platform": "android",
+              "app": "Stoppa",
+              "latest": version,
+              "versionCode": int(code),
+              "minSupported": "0.0.0",
+              "message": None,
+              "downloadUrl": url,
+              "sha256": sha,
+              "size": int(size),
+              "releasedAt": now.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+              "changelog": [
+                  "Correction des textes et boutons qui se chevauchaient sur l'écran Accueil et sur les autres écrans : chaque carte a maintenant une vraie mise en page verticale.",
+                  "Interface entièrement revue : style Material 3 sombre, accent corail, cartes arrondies, espacements réguliers, titres hiérarchisés, boutons arrondis et barre de navigation plus propre.",
+                  "Mise en page adaptée aux écrans étroits et aux grandes tailles de texte : plus de texte coupé ni de bouton qui recouvre du texte.",
+                  "Même clé de signature que les versions précédentes : simple mise à jour, vos réglages et profils sont conservés.",
+                  f"Build release signé avec la clé Stoppa, versionCode {code}."
+              ],
+              "androidSignerSha256": signer,
+              "minAndroid": "8.0",
+              "verifiedAt": now.strftime("%Y-%m-%d")
+          }
+          with open("stoppa-release.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+          if ! git diff --quiet -- stoppa-release.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add stoppa-release.json
+            git commit -m "Mise à jour du fichier de version ${VERSION}"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
