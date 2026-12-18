@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "platform": "android",
   "app": "Stoppa",
-  "latest": "1.0.0",
-  "versionCode": 1,
+  "latest": "1.0.1",
+  "versionCode": 2,
   "minSupported": "0.0.0",
   "message": null,
-  "downloadUrl": "https://github.com/valtapp/Stoppa/releases/download/v1.0.0/Stoppa-1.0.0-android.apk",
-  "sha256": "881cf38617e68f77d953013ff1038d1a679df027db7e1a040f7d946162b82926",
-  "size": 4219093,
-  "releasedAt": "2026-12-17T23:23:53.000Z",
+  "downloadUrl": "https://github.com/valtapp/Stoppa/releases/download/v1.0.1/Stoppa-1.0.1-android.apk",
+  "sha256": "91095191237a0afc5dc17c29dfdd861423d6234a3e69ac65a5eeb046500655d3",
+  "size": 4294217,
+  "releasedAt": "2026-12-18T05:35:48.000Z",
   "changelog": [
-    "Première version de Stoppa : blocage des applis et des sites, liste noire / liste blanche, mots-clés et filtre adulte, plannings par heures, jours, dates précises et Wi-Fi, limites de temps d'écran, mode strict et statistiques.",
-    "Gratuit et illimité : aucune publicité, aucun abonnement, aucun achat, aucun compte. Tout reste sur le téléphone.",
-    "Build release signé avec la clé Stoppa, versionCode 1."
+    "Correctif d'installation : l'APK est maintenant signé avec les schémas v1, v2 et v3 (même clé Stoppa). L'installation échouait sur certains téléphones Xiaomi / HyperOS avec la 1.0.0.",
+    "Même clé de signature que la 1.0.0 : simple mise à jour, vos réglages et profils sont conservés.",
+    "Build release signé avec la clé Stoppa, versionCode 2."
   ],
   "androidSignerSha256": "86:B5:EF:F7:BB:35:81:37:B9:98:B8:11:6C:34:DB:1C:CA:90:F1:1F:69:DD:A6:8B:56:AC:3F:0B:33:8D:52:5B",
   "minAndroid": "8.0",
-  "verifiedAt": "2026-12-17"
+  "verifiedAt": "2026-12-18"
 }
