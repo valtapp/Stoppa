@@ -2,11 +2,13 @@
 <resources>
     <color name="icon_bg">#101724</color>
     <color name="accent">#FF6A3D</color>
-    <color name="bg">#0D1117</color>
-    <color name="surface">#161C26</color>
-    <color name="surface_high">#1E2735</color>
-    <color name="text_main">#F2F5F9</color>
-    <color name="text_muted">#8B98AB</color>
+    <color name="accent_soft">#3B2016</color>
+    <color name="bg">#0B0F15</color>
+    <color name="surface">#141B24</color>
+    <color name="surface_high">#1D2632</color>
+    <color name="outline">#263243</color>
+    <color name="text_main">#F4F6FA</color>
+    <color name="text_muted">#94A1B5</color>
     <color name="green">#3DDC97</color>
-    <color name="red">#FF4D5E</color>
+    <color name="red">#FF5A68</color>
 </resources>
