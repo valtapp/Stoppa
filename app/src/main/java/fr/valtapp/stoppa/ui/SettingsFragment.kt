@@ -1,10 +1,12 @@
 package fr.valtapp.stoppa.ui
 
 import android.app.admin.DevicePolicyManager
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,7 +15,6 @@ import androidx.fragment.app.Fragment
 import fr.valtapp.stoppa.R
 import fr.valtapp.stoppa.data.Formatters
 import fr.valtapp.stoppa.engine.Prefs
-import fr.valtapp.stoppa.engine.Session
 import fr.valtapp.stoppa.util.Permissions
 import fr.valtapp.stoppa.util.SettingsIntents
 
@@ -49,14 +50,9 @@ class SettingsFragment : Fragment(), Refreshable {
         val ctx = context ?: return
         val col = container ?: return
         col.removeAllViews()
-        val activity = requireActivity() as AppCompatActivity
 
-        col.addView(Ui.tv(ctx, "Réglages", 28f, Ui.TEXT, bold = true).apply {
-            setPadding(0, Ui.dp(ctx, 6f), 0, Ui.dp(ctx, 4f))
-        })
-        col.addView(Ui.tv(ctx, "Chaque bouton ouvre directement le bon écran des paramètres Android.", 14f, Ui.MUTED).apply {
-            setPadding(0, 0, 0, Ui.dp(ctx, 12f))
-        })
+        col.addView(Ui.screenTitle(ctx, "Réglages"))
+        col.addView(Ui.screenSubtitle(ctx, "Chaque bouton ouvre directement le bon écran des paramètres Android."))
 
         // ----- Accès et autorisations -----
         col.addView(Ui.sectionTitle(ctx, "Autorisations et accès"))
@@ -116,7 +112,7 @@ class SettingsFragment : Fragment(), Refreshable {
         val strictCard = Ui.card(ctx)
         val session = Prefs.session(ctx)
         val adminOn = Permissions.isDeviceAdminActive(ctx)
-        strictCard.addView(Ui.tv(ctx, "Protections du mode strict", 16f, Ui.TEXT, bold = true))
+        strictCard.addView(Ui.tv(ctx, "Protections du mode strict", 17f, Ui.TEXT, bold = true))
         strictCard.addView(Ui.tv(
             ctx,
             "Pendant une session stricte, Stoppa :\n" +
@@ -131,9 +127,9 @@ class SettingsFragment : Fragment(), Refreshable {
 
         if (session.isStrict) {
             strictCard.addView(Ui.tv(
-                ctx, "🔒 Session stricte en cours jusqu'à ${Formatters.clock(session.endAt)} (${Formatters.countdown(session.remainingMs)})",
+                ctx, "Session stricte en cours jusqu'à ${Formatters.clock(session.endAt)} (${Formatters.countdown(session.remainingMs)})",
                 14.5f, Ui.ACCENT, bold = true
-            ).apply { setPadding(0, 0, 0, Ui.dp(ctx, 8f)) })
+            ).apply { setPadding(0, 0, 0, Ui.dp(ctx, 10f)) })
         }
 
         strictCard.addView(linkRow(
@@ -203,7 +199,8 @@ class SettingsFragment : Fragment(), Refreshable {
         onClick: () -> Unit
     ): View {
         val row = Ui.hbox(ctx).apply {
-            setPadding(0, Ui.dp(ctx, 8f), 0, Ui.dp(ctx, 8f))
+            setPadding(0, Ui.dp(ctx, 9f), 0, Ui.dp(ctx, 9f))
+            minimumHeight = Ui.dp(ctx, 56f)
             setOnClickListener { onClick() }
         }
         if (showDot) {
@@ -214,9 +211,14 @@ class SettingsFragment : Fragment(), Refreshable {
         val texts = Ui.vbox(ctx)
         texts.addView(Ui.tv(ctx, title, 15f, Ui.TEXT, bold = true))
         texts.addView(Ui.tv(ctx, subtitle, 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(ctx, 2f), 0, 0) })
-        row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val chevron = Ui.tv(ctx, "›", 24f, Ui.MUTED)
-        row.addView(chevron)
+        row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = Ui.dp(ctx, 8f)
+        })
+        val chevron = ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_chevron)
+            imageTintList = ColorStateList.valueOf(Ui.MUTED)
+        }
+        row.addView(chevron, LinearLayout.LayoutParams(Ui.dp(ctx, 18f), Ui.dp(ctx, 18f)))
         return row
     }
 }
