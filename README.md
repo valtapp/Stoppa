@@ -70,10 +70,14 @@ L'APK signé est produit dans `app/build/outputs/apk/release/app-release.apk`.
   Cette clé est volontairement dans le dépôt pour que GitHub Actions puisse signer chaque version
   avec la même clé, sans secret supplémentaire. Ne l'utilisez pas pour une autre application.
 - Publication automatique : le workflow `.github/workflows/build-release.yml` se lance à chaque
-  poussée sur `main`. Il lance les tests, construit l'APK release signé, crée (ou met à jour) la
+  poussée sur `main`. Il lance les tests, construit l'APK release signé, vérifie que les schémas
+  de signature v1, v2 et v3 sont actifs et que l'APK est aligné (`zipalign`), crée (ou met à jour) la
   release GitHub `v<version>` avec l'asset `Stoppa-<version>-android.apk`, puis réécrit
   `stoppa-release.json` (version, versionCode, URL, taille, sha256, empreinte du signataire, date)
   et le pousse sur `main`.
+- Signature : les schémas v1 (JAR), v2 et v3 sont activés dans `app/build.gradle.kts`
+  (`enableV1Signing`, `enableV2Signing`, `enableV3Signing`). Le v1 est nécessaire sur certains
+  téléphones Xiaomi / HyperOS qui refusent un APK signé seulement en v2.
 - Publier une nouvelle version : changez `versionName` et `versionCode` dans
   `app/build.gradle.kts`, puis poussez sur `main`.
 

@@ -46,6 +46,17 @@ jobs:
       - name: Tests et APK release signé
         run: gradle testDebugUnitTest assembleRelease --no-daemon
 
+      - name: Vérifier la signature (v1, v2, v3) et l'alignement de l'APK
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          zipalign -c -v 4 "$APK"
+          # minSdk 23+ fait ignorer la v1 par apksigner : on force son contrôle.
+          apksigner verify -v --min-sdk-version 21 --print-certs "$APK" | tee /tmp/apksigner.txt
+          for scheme in "v1 scheme (JAR signing)" "v2 scheme (APK Signature Scheme v2)" "v3 scheme (APK Signature Scheme v3)"; do
+            grep -F "Verified using $scheme: true" /tmp/apksigner.txt > /dev/null || { echo "Schéma de signature absent : $scheme"; exit 1; }
+          done
+
       - name: Publier la release GitHub et le fichier de version JSON
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -59,7 +70,7 @@ jobs:
           SIZE=$(stat -c %s "$APK")
           SIGNER=$(apksigner verify --print-certs "$APK" | grep -m1 'SHA-256 digest' | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
           TAG="v${VERSION}"
-          NOTES="Stoppa ${VERSION} — bloqueur d'applis et de sites, gratuit, illimité, sans publicité ni compte. versionCode ${CODE}."
+          NOTES="Stoppa ${VERSION} — bloqueur d'applis et de sites, gratuit, illimité, sans publicité ni compte. versionCode ${CODE}. Signature v1 + v2 + v3 avec la clé Stoppa."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
           else
@@ -83,8 +94,8 @@ jobs:
               "size": int(size),
               "releasedAt": now.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
               "changelog": [
-                  "Première version de Stoppa : blocage des applis et des sites, liste noire / liste blanche, mots-clés et filtre adulte, plannings par heures, jours, dates précises et Wi-Fi, limites de temps d'écran, mode strict et statistiques.",
-                  "Gratuit et illimité : aucune publicité, aucun abonnement, aucun achat, aucun compte. Tout reste sur le téléphone.",
+                  "Correctif d'installation : l'APK est maintenant signé avec les schémas v1, v2 et v3 (même clé Stoppa). L'installation échouait sur certains téléphones Xiaomi / HyperOS avec la 1.0.0.",
+                  "Même clé de signature que la 1.0.0 : simple mise à jour, vos réglages et profils sont conservés.",
                   f"Build release signé avec la clé Stoppa, versionCode {code}."
               ],
               "androidSignerSha256": signer,

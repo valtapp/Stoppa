@@ -11,8 +11,8 @@ android {
         applicationId = "fr.valtapp.stoppa"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         resourceConfigurations += listOf("fr")
     }
 
@@ -22,6 +22,10 @@ android {
             storePassword = "stoppa-release-2026"
             keyAlias = "stoppa"
             keyPassword = "stoppa-release-2026"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = false
         }
     }
 
