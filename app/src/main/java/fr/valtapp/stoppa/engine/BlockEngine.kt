@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Cœur du blocage : décide si une application (ou une page de navigateur) doit être bloquée,
- * selon la session en cours, les plannings actifs, les profils et les limites quotidiennes.
+ * selon la session en cours, les plannings actifs, les profils et les limites d'écran.
  */
 object BlockEngine {
 
@@ -166,16 +166,34 @@ object BlockEngine {
             }
         }
 
-        // 3. Limite quotidienne de temps d'écran
-        val limit = StoppaStore.get(ctx).getLimits()[pkg] ?: 0
-        if (limit > 0 && PermissionsUsage.hasUsageAccess(ctx)) {
-            val used = UsageTracker.todayUsageMs(ctx, pkg)
-            if (used >= limit * 60_000L) {
+        // 3. Limites d'écran : temps du jour, nombre d'ouvertures, temps d'affilé
+        val limits = StoppaStore.get(ctx).getLimits()[pkg]
+        if (limits != null && limits.hasAny && PermissionsUsage.hasUsageAccess(ctx)) {
+            val stats = UsageTracker.todayAppStats(ctx, pkg, now)
+            if (limits.minutes > 0 && stats.totalMs >= limits.minutes * 60_000L) {
                 return Decision(
                     blocked = true,
                     title = label,
-                    reason = "Limite du jour atteinte ($limit min). Revenez demain.",
+                    reason = "Limite du jour atteinte (${limits.minutes} min). Revenez demain.",
                     profileName = "Limite quotidienne",
+                    strict = false
+                )
+            }
+            if (limits.opens > 0 && stats.opens > limits.opens) {
+                return Decision(
+                    blocked = true,
+                    title = label,
+                    reason = "Nombre d'ouvertures du jour atteint (${limits.opens}). Revenez demain.",
+                    profileName = "Limite d'ouvertures",
+                    strict = false
+                )
+            }
+            if (limits.streakMinutes > 0 && stats.streakMs >= limits.streakMinutes * 60_000L) {
+                return Decision(
+                    blocked = true,
+                    title = label,
+                    reason = "Temps d'affilé atteint (${limits.streakMinutes} min). Retournez à l'accueil : le compteur repart à zéro.",
+                    profileName = "Temps d'affilé",
                     strict = false
                 )
             }

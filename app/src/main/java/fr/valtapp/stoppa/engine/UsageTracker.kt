@@ -57,6 +57,43 @@ object UsageTracker {
 
     fun todayUsageMs(ctx: Context, pkg: String): Long = todayUsage(ctx)[pkg] ?: 0L
 
+    private var cachePkg: String? = null
+    private var cacheDayStart = -1L
+    private var cacheAt = 0L
+    private var cacheStats: UsageAnalyzer.Stats? = null
+
+    /**
+     * Temps total du jour, temps d'affilé en cours et nombre d'ouvertures du jour pour une appli.
+     * Résultat mis en cache 1,5 s pour ne pas relire les événements à chaque vérification.
+     */
+    @Synchronized
+    fun todayAppStats(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()): UsageAnalyzer.Stats {
+        val start = Formatters.startOfDay(now)
+        val cached = cacheStats
+        if (cached != null && cachePkg == pkg && cacheDayStart == start && now >= cacheAt && now - cacheAt < 1500L) {
+            return cached
+        }
+        val usm = ctx.getSystemService(UsageStatsManager::class.java)
+            ?: return UsageAnalyzer.Stats(0L, 0L, 0)
+        val events = try {
+            usm.queryEvents(start, now)
+        } catch (e: Exception) {
+            return UsageAnalyzer.Stats(0L, 0L, 0)
+        }
+        val analyzer = UsageAnalyzer(pkg)
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            analyzer.onEvent(event.timeStamp, event.eventType, event.packageName)
+        }
+        val stats = analyzer.finish(now)
+        cachePkg = pkg
+        cacheDayStart = start
+        cacheAt = now
+        cacheStats = stats
+        return stats
+    }
+
     /** Totaux des [days] derniers jours (du plus ancien au plus récent), calculés depuis les événements d'usage. */
     fun dailyTotals(ctx: Context, days: Int = 7): List<DayTotal> {
         val usm = ctx.getSystemService(UsageStatsManager::class.java)
