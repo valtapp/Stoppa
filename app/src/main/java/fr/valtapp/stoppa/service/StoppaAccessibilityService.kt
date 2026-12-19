@@ -24,8 +24,17 @@ class StoppaAccessibilityService : AccessibilityService() {
     private var lastEvaluation = 0L
     private var blockedPkg: String? = null
     private var lastPage: BlockEngine.PageInfo? = null
+    private var lastPagePkg: String? = null
 
     private val debounce = Runnable { evaluateCurrent() }
+
+    /** Vérification régulière pendant l'utilisation, pour bloquer dès que le temps d'affilé est atteint. */
+    private val periodicCheck = object : Runnable {
+        override fun run() {
+            if (lastPkg != null && overlay?.visible() != true) evaluateCurrent(force = true, reusePage = true)
+            handler.postDelayed(this, 3000)
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -34,6 +43,8 @@ class StoppaAccessibilityService : AccessibilityService() {
             ov.onTick = { if (ov.visible()) evaluateCurrent(force = true) }
         }
         StoppaMonitorService.start(this)
+        handler.removeCallbacks(periodicCheck)
+        handler.postDelayed(periodicCheck, 3000)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -55,7 +66,7 @@ class StoppaAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun evaluateCurrent(force: Boolean = false) {
+    private fun evaluateCurrent(force: Boolean = false, reusePage: Boolean = false) {
         val pkg = lastPkg ?: return
         if (pkg == packageName) return
         val now = System.currentTimeMillis()
@@ -68,8 +79,20 @@ class StoppaAccessibilityService : AccessibilityService() {
         val overlayShowing = ov.visible() && blockedPkg == pkg
         val page: BlockEngine.PageInfo? = when {
             overlayShowing -> lastPage
-            BlockEngine.isBrowser(this, pkg) -> readPage().also { lastPage = it }
-            else -> null.also { lastPage = null }
+            BlockEngine.isBrowser(this, pkg) -> {
+                if (reusePage && lastPagePkg == pkg) {
+                    lastPage
+                } else {
+                    readPage().also {
+                        lastPage = it
+                        lastPagePkg = pkg
+                    }
+                }
+            }
+            else -> null.also {
+                lastPage = null
+                lastPagePkg = null
+            }
         }
         val decision = BlockEngine.evaluate(this, pkg, page, now)
 
@@ -150,6 +173,7 @@ class StoppaAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        handler.removeCallbacksAndMessages(null)
         overlay?.destroy()
         overlay = null
         if (instance === this) instance = null

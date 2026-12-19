@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import fr.valtapp.stoppa.data.Formatters
 import fr.valtapp.stoppa.data.StoppaStore
@@ -179,15 +180,19 @@ class StatsFragment : Fragment(), Refreshable {
                 val fill = View(ctx).apply {
                     background = GradientDrawable().apply {
                         cornerRadius = Ui.dp(ctx, 4f).toFloat()
-                        setColor(if ((limits[item.first] ?: 0) > 0) Ui.ACCENT else Ui.GREEN)
+                        setColor(if (limits[item.first]?.hasAny == true) Ui.ACCENT else Ui.GREEN)
                     }
                 }
                 barRow.addView(fill, LinearLayout.LayoutParams(0, Ui.dp(ctx, 6f), fraction))
                 barRow.addView(View(ctx), LinearLayout.LayoutParams(0, Ui.dp(ctx, 6f), (1f - fraction).coerceAtLeast(0.001f)))
                 colApp.addView(barRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-                val limit = limits[item.first] ?: 0
-                if (limit > 0) {
-                    colApp.addView(Ui.tv(ctx, "Limite : $limit min/jour", 11.5f, Ui.ACCENT).apply {
+                val limit = limits[item.first]
+                if (limit != null && limit.hasAny) {
+                    val parts = ArrayList<String>()
+                    if (limit.minutes > 0) parts.add("Jour : ${limit.minutes} min")
+                    if (limit.streakMinutes > 0) parts.add("Affilé : ${limit.streakMinutes} min")
+                    if (limit.opens > 0) parts.add("${limit.opens} ouvertures/jour")
+                    colApp.addView(Ui.tv(ctx, "Limites : " + parts.joinToString(" · "), 11.5f, Ui.ACCENT).apply {
                         setPadding(0, Ui.dp(ctx, 4f), 0, 0)
                     })
                 }
