@@ -62,6 +62,12 @@ object Ui {
      * Carte Material 3 avec un contenu vertical.
      * Une MaterialCardView est un FrameLayout : sans ce conteneur interne, plusieurs vues
      * ajoutées à la carte se superposeraient au même endroit.
+     *
+     * Toutes les surcharges addView de ViewGroup passent par addView(child, index, params) :
+     * on ne surcharge donc que celle-ci. Le conteneur interne est ajouté avec un test
+     * d'identité (child === content), sinon ViewGroup.addView(child, params) rappellerait
+     * la surcharge avec le conteneur lui-même et le rendrait son propre enfant
+     * (hiérarchie cyclique → StackOverflowError dans resetResolvedLayoutDirection).
      */
     class StoppaCard(ctx: Context, padDp: Int = 18) : MaterialCardView(ctx) {
         private val content: LinearLayout = LinearLayout(ctx).apply {
@@ -81,20 +87,12 @@ object Ui {
             ).apply { bottomMargin = dp(ctx, 14f) }
         }
 
-        override fun addView(child: View) {
-            content.addView(child)
-        }
-
-        override fun addView(child: View, params: ViewGroup.LayoutParams?) {
-            content.addView(child, params)
-        }
-
-        override fun addView(child: View, index: Int) {
-            content.addView(child, index)
-        }
-
         override fun addView(child: View, index: Int, params: ViewGroup.LayoutParams?) {
-            content.addView(child, index, params)
+            if (child === content || child === this) {
+                super.addView(child, index, params)
+            } else {
+                content.addView(child, index, params)
+            }
         }
     }
 
