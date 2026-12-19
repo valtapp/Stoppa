@@ -155,7 +155,7 @@ class BlockFragment : Fragment(), Refreshable {
             bottomMargin = Ui.dp(ctx, 10f)
         })
 
-        val limitsBtn = Ui.button(ctx, "Limites quotidiennes de temps d'écran", primary = false)
+        val limitsBtn = Ui.button(ctx, "Limites d'écran (temps, temps d'affilé, ouvertures)", primary = false)
         limitsBtn.isEnabled = !locked
         limitsBtn.alpha = if (locked) 0.5f else 1f
         limitsBtn.setOnClickListener {
@@ -190,7 +190,7 @@ class BlockFragment : Fragment(), Refreshable {
                 "• « Bloquer maintenant » applique le profil tout de suite, pour la durée choisie. Le mode strict empêche l'arrêt avant la fin.\n" +
                 "• Les plannings (onglet Plannings) appliquent automatiquement un profil selon l'heure, les jours, les dates ou le Wi-Fi.\n" +
                 "• Pour les sites, Stoppa lit l'adresse dans le navigateur (Chrome, Firefox, Brave, Samsung Internet, Opera, Edge…) grâce au service d'accessibilité. Le navigateur doit être ouvert normalement, pas en navigation privée si celle-ci masque l'adresse.\n" +
-                "• Limites quotidiennes : le temps d'écran est mesuré avec l'accès à l'usage et l'appli est bloquée dès que la limite est atteinte.\n" +
+                "• Limites d'écran : le temps d'écran, le temps d'affilé et le nombre d'ouvertures sont mesurés avec l'accès à l'usage. L'appli est bloquée dès que la limite est atteinte : jusqu'au lendemain pour le temps du jour et les ouvertures, jusqu'à ce que vous quittiez l'appli pour le temps d'affilé.\n" +
                 "• Appui long sur un profil : renommer ou supprimer.",
             13.5f, Ui.MUTED
         ).apply { setPadding(0, Ui.dp(ctx, 8f), 0, 0) })

@@ -10,6 +10,7 @@ import android.widget.ScrollView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import fr.valtapp.stoppa.data.AppLimits
 import fr.valtapp.stoppa.data.Formatters
 import fr.valtapp.stoppa.data.StoppaStore
 import fr.valtapp.stoppa.engine.Prefs
@@ -19,7 +20,7 @@ import fr.valtapp.stoppa.util.AppLabels
 import fr.valtapp.stoppa.util.Permissions
 import fr.valtapp.stoppa.util.SettingsIntents
 
-/** Limites quotidiennes de temps d'écran par appli. */
+/** Limites d'écran par appli : par jour, d'affilé et nombre d'ouvertures. */
 class LimitsActivity : AppCompatActivity() {
 
     private lateinit var container: LinearLayout
@@ -32,7 +33,7 @@ class LimitsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.BG)
         }
-        root.addView(Ui.topBar(this, "Limites quotidiennes") { finish() })
+        root.addView(Ui.topBar(this, "Limites d'écran") { finish() })
         container = Ui.vbox(this)
         container.setPadding(Ui.dp(this, 18f), 0, Ui.dp(this, 18f), Ui.dp(this, 28f))
         val scroll = ScrollView(this).apply {
@@ -69,7 +70,7 @@ class LimitsActivity : AppCompatActivity() {
 
         container.addView(Ui.tv(
             ctx,
-            "Définissez un temps maximum par jour pour une appli. Quand la limite est atteinte, Stoppa bloque l'appli jusqu'au lendemain. L'accès à l'usage est nécessaire pour mesurer le temps d'écran.",
+            "Définissez vos limites par appli : temps maximal par jour, temps maximal d'affilé et nombre d'ouvertures par jour. Le temps quotidien et les ouvertures se remettent à zéro chaque jour. Le temps d'affilé repart à zéro quand vous quittez l'appli. L'accès à l'usage est nécessaire pour mesurer le temps d'écran et les ouvertures.",
             14f, Ui.MUTED
         ).apply { setPadding(0, Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 14f)) })
 
@@ -86,7 +87,7 @@ class LimitsActivity : AppCompatActivity() {
             val card = Ui.card(ctx).apply { setCardBackgroundColor(Ui.ACCENT_SOFT); setStrokeColor(Ui.ACCENT) }
             card.addView(Ui.tv(ctx, "Accès à l'usage requis", 16f, Ui.TEXT, bold = true))
             card.addView(Ui.tv(
-                ctx, "Sans cet accès, Stoppa ne peut pas mesurer le temps d'écran ni appliquer les limites. Ouvrez l'écran « Accès à l'usage » et autorisez Stoppa.",
+                ctx, "Sans cet accès, Stoppa ne peut pas mesurer le temps d'écran ni le nombre d'ouvertures, et ne peut pas appliquer les limites. Ouvrez l'écran « Accès à l'usage » et autorisez Stoppa.",
                 13.5f, Ui.TEXT
             ).apply { setPadding(0, Ui.dp(ctx, 6f), 0, Ui.dp(ctx, 12f)) })
             val btn = Ui.button(ctx, "Ouvrir l'accès à l'usage")
@@ -96,7 +97,11 @@ class LimitsActivity : AppCompatActivity() {
         }
 
         // Applis ayant une limite d'abord, puis les autres.
-        val sorted = apps.sortedWith(compareByDescending<AppInfo> { limits.containsKey(it.pkg) }.thenByDescending { usage[it.pkg] ?: 0L }.thenBy { it.label.lowercase() })
+        val sorted = apps.sortedWith(
+            compareByDescending<AppInfo> { limits.containsKey(it.pkg) }
+                .thenByDescending { usage[it.pkg] ?: 0L }
+                .thenBy { it.label.lowercase() }
+        )
         val card = Ui.card(ctx, pad = 8)
         for ((i, app) in sorted.withIndex()) {
             if (i > 0) card.addView(Ui.divider(ctx))
@@ -109,28 +114,22 @@ class LimitsActivity : AppCompatActivity() {
             val col = Ui.vbox(ctx)
             col.addView(Ui.tv(ctx, app.label, 15f, Ui.TEXT, bold = true))
             val used = usage[app.pkg] ?: 0L
-            val limit = limits[app.pkg] ?: 0
-            val sub = when {
-                limit > 0 -> "${
-                    if (Permissions.hasUsageAccess(ctx)) Formatters.duration(used) + " aujourd'hui · " else ""
-                }limite : $limit min/jour"
-                Permissions.hasUsageAccess(ctx) -> "${Formatters.duration(used)} aujourd'hui"
-                else -> "Aucune limite"
-            }
-            col.addView(Ui.tv(ctx, sub, 12.5f, if (limit > 0) Ui.ACCENT else Ui.MUTED).apply {
+            val lim = limits[app.pkg] ?: AppLimits()
+            val sub = summary(lim, used, Permissions.hasUsageAccess(ctx))
+            col.addView(Ui.tv(ctx, sub, 12.5f, if (lim.hasAny) Ui.ACCENT else Ui.MUTED).apply {
                 setPadding(0, Ui.dp(ctx, 3f), 0, 0)
             })
             row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = Ui.dp(ctx, 8f)
             })
-            val btn = Ui.button(ctx, if (limit > 0) "Modifier" else "Définir", primary = limit == 0, small = true)
+            val btn = Ui.button(ctx, if (lim.hasAny) "Modifier" else "Définir", primary = !lim.hasAny, small = true)
             btn.isEnabled = !locked
             if (locked) btn.alpha = 0.4f
             btn.setOnClickListener {
                 if (locked) {
                     Toast.makeText(ctx, "Réglages verrouillés par le mode strict.", Toast.LENGTH_SHORT).show()
                 } else {
-                    limitDialog(app)
+                    limitsDialog(app)
                 }
             }
             row.addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -144,31 +143,62 @@ class LimitsActivity : AppCompatActivity() {
         container.addView(card)
     }
 
-    private fun limitDialog(app: AppInfo) {
+    private fun summary(lim: AppLimits, usedMs: Long, usageAccess: Boolean): String {
+        val parts = ArrayList<String>()
+        if (usageAccess) parts.add("${Formatters.duration(usedMs)} aujourd'hui")
+        if (lim.minutes > 0) parts.add("Jour : ${lim.minutes} min")
+        if (lim.streakMinutes > 0) parts.add("Affilé : ${lim.streakMinutes} min")
+        if (lim.opens > 0) parts.add("Ouvertures : ${lim.opens}/jour")
+        return if (parts.isEmpty()) "Aucune limite" else parts.joinToString(" · ")
+    }
+
+    private fun limitsDialog(app: AppInfo) {
         val ctx = this
         val store = StoppaStore.get(ctx)
-        val current = store.getLimits()[app.pkg] ?: 0
-        val edit = Ui.editText(ctx, "Minutes par jour (ex. 30)", InputType.TYPE_CLASS_NUMBER)
-        if (current > 0) edit.setText(current.toString())
+        val current = store.getLimits()[app.pkg] ?: AppLimits()
+        val dailyEdit = Ui.editText(ctx, "0 ou vide = pas de limite", InputType.TYPE_CLASS_NUMBER)
+        val streakEdit = Ui.editText(ctx, "0 ou vide = pas de limite", InputType.TYPE_CLASS_NUMBER)
+        val opensEdit = Ui.editText(ctx, "0 ou vide = pas de limite", InputType.TYPE_CLASS_NUMBER)
+        if (current.minutes > 0) dailyEdit.setText(current.minutes.toString())
+        if (current.streakMinutes > 0) streakEdit.setText(current.streakMinutes.toString())
+        if (current.opens > 0) opensEdit.setText(current.opens.toString())
+
         val wrap = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(Ui.dp(ctx, 20f), Ui.dp(ctx, 8f), Ui.dp(ctx, 20f), 0)
         }
-        wrap.addView(Ui.tv(ctx, "${app.label} — 0 ou vide = pas de limite", 13f, Ui.MUTED))
-        wrap.addView(edit)
+        fun addField(label: String, edit: android.widget.EditText, hint: String) {
+            wrap.addView(Ui.tv(ctx, label, 14f, Ui.TEXT, bold = true).apply {
+                setPadding(0, Ui.dp(ctx, 10f), 0, Ui.dp(ctx, 4f))
+            })
+            wrap.addView(edit)
+            wrap.addView(Ui.tv(ctx, hint, 12f, Ui.MUTED).apply {
+                setPadding(0, Ui.dp(ctx, 3f), 0, 0)
+            })
+        }
+        wrap.addView(Ui.tv(ctx, app.label, 16f, Ui.ACCENT, bold = true))
+        addField("Temps maximal par jour (minutes)", dailyEdit, "Bloque l'appli jusqu'au lendemain quand le temps du jour est atteint.")
+        addField("Temps maximal d'affilé (minutes)", streakEdit, "Bloque l'appli quand vous l'utilisez sans interruption. Le compteur repart à zéro quand vous quittez l'appli.")
+        addField("Nombre maximal d'ouvertures par jour", opensEdit, "Bloque l'appli à l'ouverture suivante, jusqu'au lendemain.")
+
+        val scroll = ScrollView(ctx).apply {
+            addView(wrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
         val builder = MaterialAlertDialogBuilder(ctx)
-            .setTitle("Limite quotidienne")
-            .setView(wrap)
+            .setTitle("Limites d'écran")
+            .setView(scroll)
             .setPositiveButton("Enregistrer") { _, _ ->
-                val minutes = edit.text.toString().trim().toIntOrNull() ?: 0
-                store.setLimit(app.pkg, minutes.coerceIn(0, 1440))
+                val minutes = (dailyEdit.text.toString().trim().toIntOrNull() ?: 0).coerceIn(0, 1440)
+                val streak = (streakEdit.text.toString().trim().toIntOrNull() ?: 0).coerceIn(0, 1440)
+                val opens = (opensEdit.text.toString().trim().toIntOrNull() ?: 0).coerceIn(0, 1000)
+                store.setLimits(app.pkg, minutes, streak, opens)
                 rebuild()
             }
             .setNegativeButton("Annuler", null)
-        if (current > 0) {
-            builder.setNeutralButton("Supprimer la limite") { _, _ ->
-                store.setLimit(app.pkg, 0)
+        if (current.hasAny) {
+            builder.setNeutralButton("Supprimer les limites") { _, _ ->
+                store.setLimits(app.pkg, 0, 0, 0)
                 rebuild()
             }
         }
