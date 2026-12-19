@@ -187,7 +187,67 @@ class SettingsFragment : Fragment(), Refreshable {
         ).apply { setPadding(0, Ui.dp(ctx, 8f), 0, 0) })
         col.addView(about)
 
+        // ----- Journal du dernier plantage -----
+        val crashLog = readCrashLog(ctx)
+        if (crashLog != null) {
+            col.addView(Ui.sectionTitle(ctx, "Journal de crash"))
+            val crashCard = Ui.card(ctx)
+            crashCard.addView(Ui.tv(
+                ctx,
+                "Le dernier plantage de Stoppa a été enregistré sur ce téléphone. Vous pouvez relire la trace complète et l'envoyer pour aider à corriger l'application.",
+                13.5f, Ui.MUTED
+            ))
+            val shareLog = Ui.button(ctx, "Voir et partager le journal", primary = false)
+            shareLog.setOnClickListener { showCrashLog(ctx, crashLog) }
+            crashCard.addView(shareLog, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Ui.dp(ctx, 12f)
+            })
+            col.addView(crashCard)
+        }
+
         if (pendingGrantLocation) pendingGrantLocation = false
+    }
+
+    private fun readCrashLog(ctx: android.content.Context): String? {
+        val file = java.io.File(ctx.filesDir, fr.valtapp.stoppa.App.CRASH_FILE)
+        if (!file.exists()) return null
+        return try {
+            file.readText()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun showCrashLog(ctx: android.content.Context, log: String) {
+        val scroll = android.widget.ScrollView(ctx).apply {
+            setPadding(Ui.dp(ctx, 4f), Ui.dp(ctx, 4f), Ui.dp(ctx, 4f), Ui.dp(ctx, 4f))
+        }
+        scroll.addView(
+            Ui.tv(ctx, log, 11.5f, Ui.TEXT).apply {
+                setTextIsSelectable(true)
+                typeface = android.graphics.Typeface.MONOSPACE
+            },
+            android.widget.FrameLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("Journal de crash")
+            .setView(scroll)
+            .setPositiveButton("Partager") { _, _ ->
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Journal de crash Stoppa")
+                    putExtra(android.content.Intent.EXTRA_TEXT, log)
+                }
+                try {
+                    ctx.startActivity(android.content.Intent.createChooser(send, "Partager le journal"))
+                } catch (_: Exception) {
+                    Toast.makeText(ctx, "Aucune application pour partager le journal.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
     }
 
     private fun linkRow(
