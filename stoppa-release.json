@@ -2,22 +2,22 @@
   "schemaVersion": 1,
   "platform": "android",
   "app": "Stoppa",
-  "latest": "1.0.2",
-  "versionCode": 3,
+  "latest": "1.0.3",
+  "versionCode": 4,
   "minSupported": "0.0.0",
   "message": null,
-  "downloadUrl": "https://github.com/valtapp/Stoppa/releases/download/v1.0.2/Stoppa-1.0.2-android.apk",
-  "sha256": "0c3eb1686b34826f240ed0eb883b60c035cfa0481f6caaf2a2df50e1c87210d3",
-  "size": 4296803,
-  "releasedAt": "2026-12-18T06:59:26.000Z",
+  "downloadUrl": "https://github.com/valtapp/Stoppa/releases/download/v1.0.3/Stoppa-1.0.3-android.apk",
+  "sha256": "4a1221010705ed5b64aba54c8290d779fad1826aab0a309012a7ada5c476c2ac",
+  "size": 4297962,
+  "releasedAt": "2026-12-19T09:37:12.000Z",
   "changelog": [
-    "Correction des textes et boutons qui se chevauchaient sur l'écran Accueil et sur les autres écrans : chaque carte a maintenant une vraie mise en page verticale.",
-    "Interface entièrement revue : style Material 3 sombre, accent corail, cartes arrondies, espacements réguliers, titres hiérarchisés, boutons arrondis et barre de navigation plus propre.",
-    "Mise en page adaptée aux écrans étroits et aux grandes tailles de texte : plus de texte coupé ni de bouton qui recouvre du texte.",
+    "Correction du plantage qui fermait Stoppa au démarrage : la carte de contenu s'ajoutait à elle-même et créait une boucle infinie dans la hiérarchie de vues. Les cartes ajoutent maintenant leur contenu correctement.",
+    "L'interface Material 3 sombre et corail de la 1.0.2 est conservée, ainsi que la correction des textes superposés et l'adaptation aux écrans étroits et aux grandes tailles de texte.",
+    "Ajout d'un journal de crash lisible : si Stoppa se ferme encore, la trace complète est enregistrée et peut être consultée et partagée depuis Réglages → Journal de crash.",
     "Même clé de signature que les versions précédentes : simple mise à jour, vos réglages et profils sont conservés.",
-    "Build release signé avec la clé Stoppa, versionCode 3."
+    "Build release signé avec la clé Stoppa, versionCode 4."
   ],
   "androidSignerSha256": "86:B5:EF:F7:BB:35:81:37:B9:98:B8:11:6C:34:DB:1C:CA:90:F1:1F:69:DD:A6:8B:56:AC:3F:0B:33:8D:52:5B",
   "minAndroid": "8.0",
-  "verifiedAt": "2026-12-18"
+  "verifiedAt": "2026-12-19"
 }
