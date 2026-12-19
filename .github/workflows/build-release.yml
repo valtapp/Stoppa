@@ -1,6 +1,10 @@
 name: Build et publication Stoppa
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'stoppa-release.json'
   workflow_dispatch:
 
 permissions:
