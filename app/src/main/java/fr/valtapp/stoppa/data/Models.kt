@@ -39,3 +39,12 @@ data class BlockEvent(
 )
 
 data class TopBlocked(val label: String, val count: Int)
+
+/** Limites d'écran d'une appli : par jour, d'affilé et en nombre d'ouvertures. 0 = pas de limite. */
+data class AppLimits(
+    val minutes: Int = 0,
+    val streakMinutes: Int = 0,
+    val opens: Int = 0
+) {
+    val hasAny: Boolean get() = minutes > 0 || streakMinutes > 0 || opens > 0
+}

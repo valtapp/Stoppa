@@ -10,11 +10,11 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Stockage local (SQLite) : profils, plannings, limites quotidiennes et historique des blocages.
+ * Stockage local (SQLite) : profils, plannings, limites d'écran et historique des blocages.
  * Aucune donnée ne quitte le téléphone.
  */
 class StoppaStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "stoppa.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "stoppa.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -44,14 +44,21 @@ class StoppaStore private constructor(context: Context) :
                 wifi_ssids TEXT NOT NULL DEFAULT ''
             )"""
         )
-        db.execSQL("CREATE TABLE limits(pkg TEXT PRIMARY KEY, minutes INTEGER NOT NULL)")
+        db.execSQL(
+            "CREATE TABLE limits(pkg TEXT PRIMARY KEY, minutes INTEGER NOT NULL DEFAULT 0, streak_min INTEGER NOT NULL DEFAULT 0, opens INTEGER NOT NULL DEFAULT 0)"
+        )
         db.execSQL(
             "CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, pkg TEXT NOT NULL, label TEXT NOT NULL, kind TEXT NOT NULL)"
         )
         seed(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE limits ADD COLUMN streak_min INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE limits ADD COLUMN opens INTEGER NOT NULL DEFAULT 0")
+        }
+    }
 
     private fun seed(db: SQLiteDatabase) {
         insertProfile(
@@ -182,26 +189,31 @@ class StoppaStore private constructor(context: Context) :
         writableDatabase.delete("schedules", "id=?", arrayOf(id.toString()))
     }
 
-    // ---------- Limites quotidiennes ----------
+    // ---------- Limites d'écran ----------
 
-    fun getLimits(): Map<String, Int> {
-        val map = HashMap<String, Int>()
-        readableDatabase.rawQuery("SELECT pkg, minutes FROM limits", null).use { c ->
-            while (c.moveToNext()) map[c.getString(0)] = c.getInt(1)
+    fun getLimits(): Map<String, AppLimits> {
+        val map = HashMap<String, AppLimits>()
+        readableDatabase.rawQuery("SELECT pkg, minutes, streak_min, opens FROM limits", null).use { c ->
+            while (c.moveToNext()) {
+                val limit = AppLimits(c.getInt(1), c.getInt(2), c.getInt(3))
+                if (limit.hasAny) map[c.getString(0)] = limit
+            }
         }
         return map
     }
 
-    fun setLimit(pkg: String, minutes: Int) {
+    fun setLimits(pkg: String, minutes: Int, streakMinutes: Int, opens: Int) {
         val db = writableDatabase
-        if (minutes <= 0) {
+        if (minutes <= 0 && streakMinutes <= 0 && opens <= 0) {
             db.delete("limits", "pkg=?", arrayOf(pkg))
         } else {
             db.insertWithOnConflict(
                 "limits", null,
                 ContentValues().apply {
                     put("pkg", pkg)
-                    put("minutes", minutes)
+                    put("minutes", minutes.coerceAtLeast(0))
+                    put("streak_min", streakMinutes.coerceAtLeast(0))
+                    put("opens", opens.coerceAtLeast(0))
                 },
                 SQLiteDatabase.CONFLICT_REPLACE
             )
