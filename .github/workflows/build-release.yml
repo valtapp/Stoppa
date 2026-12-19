@@ -1,10 +1,6 @@
 name: Build et publication Stoppa
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'stoppa-release.json'
   workflow_dispatch:
 
 permissions:
@@ -70,7 +66,7 @@ jobs:
           SIZE=$(stat -c %s "$APK")
           SIGNER=$(apksigner verify --print-certs "$APK" | grep -m1 'SHA-256 digest' | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
           TAG="v${VERSION}"
-          NOTES="Stoppa ${VERSION} — bloqueur d'applis et de sites, gratuit, illimité, sans publicité ni compte. versionCode ${CODE}. Correction du plantage au démarrage (hiérarchie de vues cyclique dans les cartes) et ajout d'un journal de crash lisible dans les Réglages. Signature v1 + v2 + v3 avec la clé Stoppa."
+          NOTES="Stoppa ${VERSION} — bloqueur d'applis et de sites, gratuit, illimité, sans publicité ni compte. versionCode ${CODE}. Ajout des limites de temps d'affilé et de nombre d'ouvertures par appli, en plus de la limite quotidienne. Signature v1 + v2 + v3 avec la clé Stoppa."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
           else
@@ -94,10 +90,10 @@ jobs:
               "size": int(size),
               "releasedAt": now.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
               "changelog": [
-                  "Correction du plantage qui fermait Stoppa au démarrage : la carte de contenu s'ajoutait à elle-même et créait une boucle infinie dans la hiérarchie de vues. Les cartes ajoutent maintenant leur contenu correctement.",
-                  "L'interface Material 3 sombre et corail de la 1.0.2 est conservée, ainsi que la correction des textes superposés et l'adaptation aux écrans étroits et aux grandes tailles de texte.",
-                  "Ajout d'un journal de crash lisible : si Stoppa se ferme encore, la trace complète est enregistrée et peut être consultée et partagée depuis Réglages → Journal de crash.",
-                  "Même clé de signature que les versions précédentes : simple mise à jour, vos réglages et profils sont conservés.",
+                  "Nouvelle limite de temps d'affilé par appli : après le nombre de minutes choisi sans quitter l'appli, Stoppa la bloque. Le compteur repart à zéro quand vous quittez l'appli.",
+                  "Nouvelle limite de nombre d'ouvertures par jour : l'appli est bloquée à l'ouverture suivante, jusqu'au lendemain.",
+                  "Les trois limites par appli (temps par jour, temps d'affilé, nombre d'ouvertures) se règlent au même endroit : Bloquer → Limites d'écran. Elles restent verrouillées pendant une session en mode strict.",
+                  "Les limites quotidiennes déjà configurées et les autres réglages (profils, plannings, sites) sont conservés. L'accès à l'usage reste nécessaire pour mesurer le temps et les ouvertures.",
                   f"Build release signé avec la clé Stoppa, versionCode {code}."
               ],
               "androidSignerSha256": signer,
