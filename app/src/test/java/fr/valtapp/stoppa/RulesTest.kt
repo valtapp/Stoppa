@@ -3,6 +3,7 @@ package fr.valtapp.stoppa
 import fr.valtapp.stoppa.data.Schedule
 import fr.valtapp.stoppa.engine.ScheduleEngine
 import fr.valtapp.stoppa.engine.SiteRules
+import fr.valtapp.stoppa.engine.UsageAnalyzer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -100,5 +101,69 @@ class RulesTest {
         assertFalse(ScheduleEngine.isActive(exceptHome, at(2026, 12, 17, 10, 0), "Maison"))
         assertTrue(ScheduleEngine.isActive(exceptHome, at(2026, 12, 17, 10, 0), "BureauWiFi"))
         assertTrue(ScheduleEngine.isActive(exceptHome, at(2026, 12, 17, 10, 0), null))
+    }
+
+    @Test
+    fun usageOpensStreakAndTotal() {
+        val a = UsageAnalyzer("com.app")
+        a.onEvent(1_000, UsageAnalyzer.RESUMED, "com.launcher")
+        a.onEvent(2_000, UsageAnalyzer.PAUSED, "com.launcher")
+        // 1re ouverture de l'appli.
+        a.onEvent(10_000, UsageAnalyzer.RESUMED, "com.app")
+        // Changement d'écran interne (pause < 2 s) : même session d'affilé, pas une nouvelle ouverture.
+        a.onEvent(20_000, UsageAnalyzer.PAUSED, "com.app")
+        a.onEvent(20_300, UsageAnalyzer.RESUMED, "com.app")
+        a.onEvent(50_000, UsageAnalyzer.PAUSED, "com.app")
+        // Retour à l'accueil, puis 2e ouverture de l'appli.
+        a.onEvent(50_100, UsageAnalyzer.RESUMED, "com.launcher")
+        a.onEvent(100_000, UsageAnalyzer.RESUMED, "com.app")
+        val s = a.finish(160_000)
+        assertEquals(2, s.opens)
+        assertEquals(60_000L, s.streakMs)
+        assertEquals(100_000L, s.totalMs)
+    }
+
+    @Test
+    fun usageStreakResetsWhenLeavingOrLocking() {
+        // Appli quittée : le temps d'affilé retombe à zéro.
+        val a = UsageAnalyzer("com.app")
+        a.onEvent(1_000, UsageAnalyzer.RESUMED, "com.app")
+        a.onEvent(9_000, UsageAnalyzer.PAUSED, "com.app")
+        a.onEvent(9_100, UsageAnalyzer.RESUMED, "com.launcher")
+        val left = a.finish(20_000)
+        assertEquals(0L, left.streakMs)
+        assertEquals(8_000L, left.totalMs)
+        assertEquals(1, left.opens)
+
+        // Écran verrouillé : la session en cours se termine.
+        val b = UsageAnalyzer("com.app")
+        b.onEvent(1_000, UsageAnalyzer.RESUMED, "com.app")
+        b.onEvent(5_000, UsageAnalyzer.SCREEN_OFF, null)
+        val locked = b.finish(20_000)
+        assertEquals(0L, locked.streakMs)
+        assertEquals(4_000L, locked.totalMs)
+        assertEquals(1, locked.opens)
+
+        // Appli mise en pause sans retour : pas de temps d'affilé en cours.
+        val c = UsageAnalyzer("com.app")
+        c.onEvent(1_000, UsageAnalyzer.RESUMED, "com.app")
+        c.onEvent(9_000, UsageAnalyzer.PAUSED, "com.app")
+        val paused = c.finish(20_000)
+        assertEquals(0L, paused.streakMs)
+        assertEquals(8_000L, paused.totalMs)
+        assertEquals(1, paused.opens)
+    }
+
+    @Test
+    fun usageLongResumeAfterPauseIsNewOpening() {
+        val a = UsageAnalyzer("com.app")
+        a.onEvent(1_000, UsageAnalyzer.RESUMED, "com.app")
+        a.onEvent(10_000, UsageAnalyzer.PAUSED, "com.app")
+        // Reprise de la même appli plus de 2 s après, sans autre appli tracée (écran rallumé).
+        a.onEvent(30_000, UsageAnalyzer.RESUMED, "com.app")
+        val s = a.finish(35_000)
+        assertEquals(2, s.opens)
+        assertEquals(5_000L, s.streakMs)
+        assertEquals(14_000L, s.totalMs)
     }
 }

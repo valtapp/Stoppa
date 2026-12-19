@@ -17,8 +17,8 @@ tout le monde. Aucune donnée ne quitte le téléphone.
   bloqués (adresse ou titre de la page) et filtre « contenu adulte » (domaines connus + mots-clés
   adultes). Fonctionne dans les navigateurs (Chrome, Firefox, Brave, Samsung Internet, Opera, Edge,
   DuckDuckGo…) grâce à la lecture de l'adresse et du titre affichés.
-- **Temps d'écran** : suivi du temps par appli (accès à l'usage), limites quotidiennes par appli,
-  graphique des 7 derniers jours.
+- **Temps d'écran** : suivi du temps par appli (accès à l'usage), limites par appli (temps maximal
+  par jour, temps maximal d'affilé, nombre d'ouvertures par jour), graphique des 7 derniers jours.
 - **Plannings automatiques** : heures (avec passage de minuit), jours de la semaine, dates précises
   (examens, vacances), lieu / réseau Wi-Fi (seulement sur certains Wi-Fi, ou sauf sur certains).
 - **Mode strict** : impossible d'arrêter le blocage avant la fin. Pendant la session, Stoppa
