@@ -105,7 +105,7 @@ class RulesTest {
 
     @Test
     fun usageOpensStreakAndTotal() {
-        val a = UsageAnalyzer("com.app")
+        val a = UsageAnalyzer(0L)
         a.onEvent(1_000, UsageAnalyzer.RESUMED, "com.launcher")
         a.onEvent(2_000, UsageAnalyzer.PAUSED, "com.launcher")
         // 1re ouverture de l'appli.
@@ -117,53 +117,88 @@ class RulesTest {
         // Retour à l'accueil, puis 2e ouverture de l'appli.
         a.onEvent(50_100, UsageAnalyzer.RESUMED, "com.launcher")
         a.onEvent(100_000, UsageAnalyzer.RESUMED, "com.app")
-        val s = a.finish(160_000)
+        val day = a.finish(160_000)
+        val s = day.statsFor("com.app", 160_000)
         assertEquals(2, s.opens)
         assertEquals(60_000L, s.streakMs)
         assertEquals(100_000L, s.totalMs)
+        // L'appli au premier plan est bien celle en cours.
+        assertEquals("com.app", day.foregroundPkg)
+        assertFalse(day.foregroundPaused)
+        // Les autres applis gardent leurs propres compteurs (le lanceur a été ouvert 2 fois).
+        assertEquals(2, day.opens["com.launcher"])
     }
 
     @Test
     fun usageStreakResetsWhenLeavingOrLocking() {
         // Appli quittée : le temps d'affilé retombe à zéro.
-        val a = UsageAnalyzer("com.app")
+        val a = UsageAnalyzer(0L)
         a.onEvent(1_000, UsageAnalyzer.RESUMED, "com.app")
         a.onEvent(9_000, UsageAnalyzer.PAUSED, "com.app")
         a.onEvent(9_100, UsageAnalyzer.RESUMED, "com.launcher")
-        val left = a.finish(20_000)
+        val dayA = a.finish(20_000)
+        val left = dayA.statsFor("com.app", 20_000)
         assertEquals(0L, left.streakMs)
         assertEquals(8_000L, left.totalMs)
         assertEquals(1, left.opens)
+        assertEquals("com.launcher", dayA.foregroundPkg)
 
         // Écran verrouillé : la session en cours se termine.
-        val b = UsageAnalyzer("com.app")
+        val b = UsageAnalyzer(0L)
         b.onEvent(1_000, UsageAnalyzer.RESUMED, "com.app")
         b.onEvent(5_000, UsageAnalyzer.SCREEN_OFF, null)
-        val locked = b.finish(20_000)
+        val dayB = b.finish(20_000)
+        val locked = dayB.statsFor("com.app", 20_000)
         assertEquals(0L, locked.streakMs)
         assertEquals(4_000L, locked.totalMs)
         assertEquals(1, locked.opens)
+        assertNull(dayB.foregroundPkg)
 
         // Appli mise en pause sans retour : pas de temps d'affilé en cours.
-        val c = UsageAnalyzer("com.app")
+        val c = UsageAnalyzer(0L)
         c.onEvent(1_000, UsageAnalyzer.RESUMED, "com.app")
         c.onEvent(9_000, UsageAnalyzer.PAUSED, "com.app")
-        val paused = c.finish(20_000)
+        val dayC = c.finish(20_000)
+        val paused = dayC.statsFor("com.app", 20_000)
         assertEquals(0L, paused.streakMs)
         assertEquals(8_000L, paused.totalMs)
         assertEquals(1, paused.opens)
+        assertTrue(dayC.foregroundPaused)
     }
 
     @Test
     fun usageLongResumeAfterPauseIsNewOpening() {
-        val a = UsageAnalyzer("com.app")
+        val a = UsageAnalyzer(0L)
         a.onEvent(1_000, UsageAnalyzer.RESUMED, "com.app")
         a.onEvent(10_000, UsageAnalyzer.PAUSED, "com.app")
         // Reprise de la même appli plus de 2 s après, sans autre appli tracée (écran rallumé).
         a.onEvent(30_000, UsageAnalyzer.RESUMED, "com.app")
-        val s = a.finish(35_000)
+        val s = a.finish(35_000).statsFor("com.app", 35_000)
         assertEquals(2, s.opens)
         assertEquals(5_000L, s.streakMs)
         assertEquals(14_000L, s.totalMs)
+    }
+
+    @Test
+    fun usageMidnightCountsOnlyTimeAfterMidnight() {
+        val day = 1_000_000L
+        val a = UsageAnalyzer(day)
+        // Session commencée 10 min avant minuit et toujours active à minuit.
+        a.onEvent(day - 600_000, UsageAnalyzer.RESUMED, "com.other")
+        a.onEvent(day + 120_000, UsageAnalyzer.PAUSED, "com.other")
+        a.onEvent(day + 120_500, UsageAnalyzer.RESUMED, "com.app")
+        a.onEvent(day + 300_000, UsageAnalyzer.PAUSED, "com.app")
+        a.onEvent(day + 300_500, UsageAnalyzer.RESUMED, "com.other")
+        val d = a.finish(day + 400_000)
+        // 2 min après minuit, puis 1 min 39,5 s en fin de journée ; la session d'avant minuit ne compte pas.
+        assertEquals(219_500L, d.totals["com.other"])
+        // La session d'avant minuit n'est pas une ouverture du jour.
+        assertEquals(1, d.opens["com.other"])
+        assertEquals("com.other", d.foregroundPkg)
+        assertEquals(99_500L, d.statsFor("com.other", day + 400_000).streakMs)
+        // L'appli ouverte dans la journée est comptée normalement.
+        assertEquals(179_500L, d.totals["com.app"])
+        assertEquals(1, d.opens["com.app"])
+        assertEquals(0L, d.statsFor("com.app", day + 400_000).streakMs)
     }
 }
