@@ -101,12 +101,19 @@ class HomeFragment : Fragment(), Refreshable {
             card.addView(Ui.tv(
                 ctx,
                 "Android coupe souvent le service d'accessibilité après une mise à jour ou un arrêt forcé. Le réglage peut encore sembler activé alors que Stoppa ne surveille plus les applis.\n\n" +
-                    "Ouvrez le réglage d'accessibilité, désactivez « Stoppa », puis réactivez-le. En attendant, Stoppa continue de bloquer les applis (profils et limites) grâce à l'accès à l'usage et à l'affichage par-dessus les autres applis, si ces deux accès sont autorisés.",
+                    "Ouvrez le réglage d'accessibilité, désactivez « Stoppa », puis réactivez-le.\n\n" +
+                    "Sur Android 13 et plus, après une installation depuis un fichier APK, l'interrupteur Stoppa peut être grisé ou afficher « Paramètres restreints ». Dans ce cas : ouvrez Informations sur l'application → menu ⋮ → « Autoriser les paramètres restreints », puis réactivez le service.\n\n" +
+                    "En attendant, Stoppa continue de bloquer les applis (profils et limites) grâce à l'accès à l'usage et à l'affichage par-dessus les autres applis, si ces deux accès sont autorisés.",
                 14f, Ui.TEXT
             ).apply { setPadding(0, Ui.dp(ctx, 10f), 0, Ui.dp(ctx, 14f)) })
             val btn = Ui.button(ctx, "Réactiver l'accessibilité")
             btn.setOnClickListener { SettingsIntents.openAccessibility(ctx) }
             card.addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val restrictedBtn = Ui.button(ctx, "Autoriser les paramètres restreints (Android 13+)", primary = false)
+            restrictedBtn.setOnClickListener { SettingsIntents.openAppDetails(ctx) }
+            card.addView(restrictedBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Ui.dp(ctx, 8f)
+            })
             col.addView(card)
         }
 
