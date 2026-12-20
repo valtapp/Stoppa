@@ -1,19 +1,39 @@
 package fr.valtapp.stoppa.engine
 
 /**
- * Analyse des événements d'usage Android pour une appli : temps total du jour,
- * temps d'affilé en cours et nombre d'ouvertures du jour.
+ * Analyse des événements d'usage Android d'une journée, pour toutes les applis :
+ * temps total par appli, temps d'affilé en cours, nombre d'ouvertures du jour
+ * et appli actuellement au premier plan.
  * Fonctions pures (sans dépendance Android) pour être testées sur JVM.
+ *
+ * [dayStart] est le début de la journée (minuit). Les événements antérieurs à
+ * [dayStart] servent seulement à retrouver une session commencée la veille :
+ * seule la partie après minuit compte, et elle n'ajoute pas d'ouverture.
  */
-class UsageAnalyzer(private val pkg: String) {
+class UsageAnalyzer(private val dayStart: Long = 0L) {
 
     data class Stats(val totalMs: Long, val streakMs: Long, val opens: Int)
 
+    /** Résultat d'une journée : totaux et ouvertures par appli, et appli au premier plan. */
+    class DayResult(
+        val totals: Map<String, Long>,
+        val opens: Map<String, Int>,
+        val foregroundPkg: String?,
+        val foregroundStart: Long,
+        val foregroundPaused: Boolean
+    ) {
+        /** Temps total du jour, temps d'affilé en cours et ouvertures du jour pour [pkg]. */
+        fun statsFor(pkg: String, now: Long): Stats {
+            val streak = if (foregroundPkg == pkg && !foregroundPaused) (now - foregroundStart).coerceAtLeast(0) else 0L
+            return Stats(totals[pkg] ?: 0L, streak, opens[pkg] ?: 0)
+        }
+    }
+
+    private val totals = HashMap<String, Long>()
+    private val opens = HashMap<String, Int>()
     private var currentPkg: String? = null
     private var currentStart = 0L
     private var pausedAt: Long? = null
-    private var totalMs = 0L
-    private var opens = 0
 
     fun onEvent(ts: Long, type: Int, eventPkg: String?) {
         when (type) {
@@ -48,7 +68,13 @@ class UsageAnalyzer(private val pkg: String) {
         currentPkg = p
         currentStart = ts
         pausedAt = null
-        if (p == pkg) opens++
+        // Une session déjà en cours à minuit n'est pas une ouverture du jour.
+        if (ts >= dayStart) opens[p] = (opens[p] ?: 0) + 1
+    }
+
+    private fun addTime(p: String, from: Long, to: Long) {
+        val a = maxOf(from, dayStart)
+        if (to > a) totals[p] = (totals[p] ?: 0L) + (to - a)
     }
 
     private fun closeCurrent(endTs: Long) {
@@ -61,25 +87,31 @@ class UsageAnalyzer(private val pkg: String) {
             pause > endTs -> endTs
             else -> pause
         }
-        if (p == pkg) totalMs += (end - currentStart).coerceAtLeast(0)
+        addTime(p, currentStart, end)
         currentPkg = null
         currentStart = 0L
         pausedAt = null
     }
 
-    fun finish(now: Long): Stats {
-        var streak = 0L
-        if (currentPkg == pkg) {
+    /** Instantané à l'instant [now], sans modifier l'analyse : on peut l'appeler plusieurs fois. */
+    fun finish(now: Long): DayResult {
+        val totalsCopy = HashMap(totals)
+        val p = currentPkg
+        var fgStart = 0L
+        var fgPaused = false
+        if (p != null) {
+            fgStart = currentStart
             val pause = pausedAt
             if (pause == null) {
-                val d = (now - currentStart).coerceAtLeast(0)
-                totalMs += d
-                streak = d
+                val a = maxOf(currentStart, dayStart)
+                if (now > a) totalsCopy[p] = (totalsCopy[p] ?: 0L) + (now - a)
             } else {
-                totalMs += (pause - currentStart).coerceAtLeast(0)
+                fgPaused = true
+                val a = maxOf(currentStart, dayStart)
+                if (pause > a) totalsCopy[p] = (totalsCopy[p] ?: 0L) + (pause - a)
             }
         }
-        return Stats(totalMs, streak, opens)
+        return DayResult(totalsCopy, HashMap(opens), p, fgStart, fgPaused)
     }
 
     companion object {

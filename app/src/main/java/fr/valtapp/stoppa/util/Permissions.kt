@@ -28,6 +28,12 @@ object Permissions {
         return false
     }
 
+    /**
+     * Le service d'accessibilité est réellement connecté. Le réglage Android peut rester
+     * « activé » alors que la connexion est morte (mise à jour de l'appli, arrêt forcé).
+     */
+    fun isAccessibilityConnected(): Boolean = StoppaAccessibilityService.instance != null
+
     fun hasUsageAccess(ctx: Context): Boolean {
         return try {
             val appOps = ctx.getSystemService(AppOpsManager::class.java)
