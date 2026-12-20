@@ -1,20 +1,23 @@
 package fr.valtapp.stoppa.service
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import fr.valtapp.stoppa.data.StoppaStore
 import fr.valtapp.stoppa.engine.BlockEngine
-import fr.valtapp.stoppa.engine.Prefs
 import fr.valtapp.stoppa.engine.SiteRules
-import android.os.Handler
-import android.os.Looper
+import fr.valtapp.stoppa.engine.UsageTracker
+import fr.valtapp.stoppa.util.Permissions
 
 /**
  * Service d'accessibilité : observe quelle application est au premier plan,
  * lit l'adresse dans les navigateurs et affiche l'écran de blocage si nécessaire.
  */
 class StoppaAccessibilityService : AccessibilityService() {
+
+    private enum class Source { EVENT, TICK }
 
     private var overlay: BlockOverlay? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -26,7 +29,7 @@ class StoppaAccessibilityService : AccessibilityService() {
 
     private val debounce = Runnable {
         try {
-            evaluateCurrent()
+            evaluateCurrent(force = true, source = Source.EVENT)
         } catch (_: Exception) {
         }
     }
@@ -35,7 +38,7 @@ class StoppaAccessibilityService : AccessibilityService() {
     private val periodicCheck = object : Runnable {
         override fun run() {
             try {
-                if (lastPkg != null && overlay?.visible() != true) evaluateCurrent(force = true, reusePage = true)
+                if (overlay?.visible() != true) evaluateCurrent(force = true, reusePage = true, source = Source.TICK)
             } catch (_: Exception) {
             } finally {
                 handler.postDelayed(this, 2000)
@@ -47,7 +50,7 @@ class StoppaAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         overlay = BlockOverlay(this) { performGlobalAction(GLOBAL_ACTION_HOME) }.also { ov ->
-            ov.onTick = { if (ov.visible()) evaluateCurrent(force = true) }
+            ov.onTick = { if (ov.visible()) evaluateCurrent(force = true, source = Source.TICK) }
         }
         StoppaMonitorService.start(this)
         handler.removeCallbacks(periodicCheck)
@@ -73,14 +76,54 @@ class StoppaAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun evaluateCurrent(force: Boolean = false, reusePage: Boolean = false) {
-        val pkg = lastPkg ?: return
-        if (pkg == packageName) return
+    /**
+     * Appli réellement affichée à l'instant [now].
+     *
+     * Pendant les vérifications régulières (source TICK), l'accès à l'usage est la référence :
+     * le dernier événement de fenêtre reçu peut venir d'une fenêtre système (barre d'état,
+     * clavier, notification) ou être ancien, et laisser passer une limite atteinte pendant
+     * l'utilisation. Pour un événement de fenêtre (source EVENT), l'appli de l'événement est
+     * utilisée si c'est une vraie appli, sinon on se rabat sur l'usage.
+     */
+    private fun foregroundPackage(overlayVisible: Boolean, now: Long, source: Source): String? {
+        val hasUsage = Permissions.hasUsageAccess(this)
+        val usageFg = if (hasUsage) {
+            try {
+                UsageTracker.foregroundPkg(this, now)
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+        val eventPkg = lastPkg
+        val pkg = when {
+            source == Source.TICK && usageFg != null -> usageFg
+            // Accès à l'usage accordé mais aucune appli au premier plan (écran verrouillé, pause).
+            source == Source.TICK && hasUsage -> null
+            eventPkg != null && !BlockEngine.isSystemWindow(this, eventPkg) -> eventPkg
+            usageFg != null -> usageFg
+            else -> eventPkg
+        }
+        if (pkg == null || pkg == packageName) return null
+        // L'écran de blocage est affiché et l'appli bloquée est toujours au premier plan :
+        // un événement d'une autre fenêtre ne doit pas lever le blocage.
+        if (overlayVisible && blockedPkg != null && pkg != blockedPkg && source == Source.EVENT) {
+            if (usageFg == blockedPkg) return blockedPkg
+        }
+        return pkg
+    }
+
+    private fun evaluateCurrent(force: Boolean = false, reusePage: Boolean = false, source: Source = Source.EVENT) {
+        val ov = overlay ?: return
         val now = System.currentTimeMillis()
         if (!force && now - lastEvaluation < 150) return
         lastEvaluation = now
-
-        val ov = overlay ?: return
+        val pkg = foregroundPackage(ov.visible(), now, source)
+        if (pkg == null) {
+            // Plus aucune appli utilisée (accueil, écran verrouillé) : on retire le blocage.
+            if (ov.visible()) ov.hide()
+            blockedPkg = null
+            return
+        }
         // Quand l'écran de blocage est affiché, il est au premier plan : on réutilise la page
         // déjà lue pour ne pas prendre le texte de Stoppa pour celui du navigateur.
         val overlayShowing = ov.visible() && blockedPkg == pkg
@@ -110,8 +153,15 @@ class StoppaAccessibilityService : AccessibilityService() {
         if (decision.blocked) {
             // Un seul événement par blocage continu, pour que le compteur soit juste.
             val isNewBlock = blockedPkg != pkg
-            ov.show(decision)
+            val shown = ov.show(decision)
             blockedPkg = pkg
+            if (!shown) {
+                // L'écran de blocage n'a pas pu s'afficher : on renvoie à l'accueil.
+                try {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                } catch (_: Exception) {
+                }
+            }
             if (isNewBlock) {
                 try {
                     StoppaStore.get(this).logEvent(pkg, decision.title.ifEmpty { "Appli bloquée" }, decision.reason)
@@ -187,6 +237,7 @@ class StoppaAccessibilityService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         overlay?.destroy()
         overlay = null
+        blockedPkg = null
         if (instance === this) instance = null
         return super.onUnbind(intent)
     }
@@ -194,6 +245,7 @@ class StoppaAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         overlay?.destroy()
         overlay = null
+        blockedPkg = null
         if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -203,6 +255,12 @@ class StoppaAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: StoppaAccessibilityService? = null
             private set
+
+        /** Vrai si l'écran de blocage du service d'accessibilité est visible pour [pkg]. */
+        fun isOverlayShowingFor(pkg: String): Boolean {
+            val s = instance ?: return false
+            return s.blockedPkg == pkg && s.overlay?.visible() == true
+        }
 
         /** Referme l'écran de blocage (appelé quand une session s'arrête). */
         fun dismissBlock() {
@@ -215,7 +273,7 @@ class StoppaAccessibilityService : AccessibilityService() {
         /** Relance une vérification immédiate de l'écran affiché. */
         fun refresh() {
             instance?.let {
-                it.handler.post { it.evaluateCurrent(force = true) }
+                it.handler.post { it.evaluateCurrent(force = true, source = Source.EVENT) }
             }
         }
     }

@@ -166,11 +166,7 @@ class BlockOverlay(private val ctx: Context, private val goHome: () -> Unit) {
         return frame
     }
 
-    /** Affiche (ou met à jour) l'écran de blocage. Retourne true s'il est bien visible. */
-    fun show(decision: BlockEngine.Decision): Boolean {
-        if (root == null) {
-            root = build(ctx)
-        }
+    private fun applyContent(decision: BlockEngine.Decision) {
         titleView?.text = decision.title.ifEmpty { "Bloqué" }
         reasonView?.text = decision.reason
         strict = decision.strict
@@ -185,12 +181,32 @@ class BlockOverlay(private val ctx: Context, private val goHome: () -> Unit) {
         }
         countdownView?.visibility = if (decision.strict) View.VISIBLE else View.GONE
         renderCountdown(decision.strictRemainingMs)
+    }
 
-        if (!shown) {
+    /** Affiche (ou met à jour) l'écran de blocage. Retourne true s'il est bien visible. */
+    fun show(decision: BlockEngine.Decision): Boolean {
+        if (shown) {
+            applyContent(decision)
+            return true
+        }
+        val types = ArrayList<Int>()
+        if (ctx is android.accessibilityservice.AccessibilityService) {
+            types.add(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+            // Certains téléphones (Xiaomi, etc.) refusent la superposition d'accessibilité :
+            // on réessaie avec la superposition classique si l'autorisation est accordée.
+            if (android.provider.Settings.canDrawOverlays(ctx)) {
+                types.add(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            }
+        } else {
+            types.add(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        }
+        for (type in types) {
+            val view = root ?: build(ctx).also { root = it }
+            applyContent(decision)
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                type,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
@@ -202,20 +218,21 @@ class BlockOverlay(private val ctx: Context, private val goHome: () -> Unit) {
                 }
             }
             try {
-                val overlayType = if (ctx is android.accessibilityservice.AccessibilityService)
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-                else
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                params.type = overlayType
-                wm.addView(root, params)
+                wm.addView(view, params)
                 shown = true
                 handler.removeCallbacks(ticker)
                 handler.postDelayed(ticker, 1000)
-            } catch (e: Exception) {
-                shown = false
+                return true
+            } catch (_: Exception) {
+                // La vue peut rester marquée comme attachée après un échec : on la reconstruit.
+                root = null
+                titleView = null
+                reasonView = null
+                badgeView = null
+                countdownView = null
             }
         }
-        return shown
+        return false
     }
 
     fun updateStrict(remainingMs: Long) {
