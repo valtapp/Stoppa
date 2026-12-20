@@ -56,14 +56,14 @@ class StoppaMonitorService : Service() {
         }
     }
 
-    /** Vérification rapide de l'appli au premier plan pour le blocage de secours. */
+    /** Vérification rapide de l'appli au premier plan, en complément du service d'accessibilité. */
     private val guardTicker = object : Runnable {
         override fun run() {
             try {
                 fallbackTick()
             } catch (_: Exception) {
             } finally {
-                handler.postDelayed(this, 1500)
+                handler.postDelayed(this, 1000)
             }
         }
     }
@@ -87,7 +87,7 @@ class StoppaMonitorService : Service() {
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 5000)
         handler.removeCallbacks(guardTicker)
-        handler.postDelayed(guardTicker, 1500)
+        handler.postDelayed(guardTicker, 1000)
         return START_STICKY
     }
 
@@ -106,16 +106,15 @@ class StoppaMonitorService : Service() {
     }
 
     /**
-     * Blocage de secours quand le service d'accessibilité n'est pas connecté.
-     * Sans lui, les limites et les profils ne bloquent plus rien après une mise à jour
-     * ou un arrêt du service par le système.
+     * Blocage en continu, en complément du service d'accessibilité : lit l'appli réellement
+     * au premier plan avec l'accès à l'usage et affiche l'écran de blocage par-dessus les
+     * autres applis. Il tourne même quand le service d'accessibilité est connecté, au cas où
+     * celui-ci ne reçoive plus ses événements ou n'arrive pas à afficher sa superposition
+     * (fréquent sur Xiaomi/HyperOS et après une mise à jour). Si la superposition est
+     * impossible, l'appli est renvoyée à l'accueil.
      */
     private fun fallbackTick() {
-        if (StoppaAccessibilityService.instance != null) {
-            hideFallback()
-            return
-        }
-        if (!Permissions.canDrawOverlays(this) || !Permissions.hasUsageAccess(this)) {
+        if (!Permissions.hasUsageAccess(this)) {
             hideFallback()
             return
         }
@@ -125,30 +124,46 @@ class StoppaMonitorService : Service() {
             hideFallback()
             return
         }
-        val decision = BlockEngine.evaluate(this, pkg, null, now)
+        // Le service d'accessibilité affiche déjà le blocage pour cette appli.
+        if (StoppaAccessibilityService.isOverlayShowingFor(pkg)) {
+            hideFallback()
+            return
+        }
+        val decision = try {
+            BlockEngine.evaluate(this, pkg, null, now)
+        } catch (_: Exception) {
+            hideFallback()
+            return
+        }
         if (!decision.blocked) {
             hideFallback()
             return
         }
-        val overlay = fallbackOverlay ?: BlockOverlay(this) { goHome() }.also { o ->
-            o.onTick = {
-                try {
-                    fallbackTick()
-                } catch (_: Exception) {
+        if (Permissions.canDrawOverlays(this)) {
+            val overlay = fallbackOverlay ?: BlockOverlay(this) { goHome() }.also { o ->
+                o.onTick = {
+                    try {
+                        fallbackTick()
+                    } catch (_: Exception) {
+                    }
                 }
+                fallbackOverlay = o
             }
-            fallbackOverlay = o
-        }
-        val isNewBlock = fallbackPkg != pkg || fallbackReason != decision.reason
-        overlay.show(decision)
-        fallbackPkg = pkg
-        fallbackReason = decision.reason
-        if (isNewBlock) {
-            try {
-                StoppaStore.get(this).logEvent(pkg, decision.title.ifEmpty { "Appli bloquée" }, decision.reason)
-            } catch (_: Exception) {
+            if (overlay.show(decision)) {
+                val isNewBlock = fallbackPkg != pkg || fallbackReason != decision.reason
+                fallbackPkg = pkg
+                fallbackReason = decision.reason
+                if (isNewBlock) {
+                    try {
+                        StoppaStore.get(this).logEvent(pkg, decision.title.ifEmpty { "Appli bloquée" }, decision.reason)
+                    } catch (_: Exception) {
+                    }
+                }
+                return
             }
         }
+        // Écran de blocage impossible à afficher : retour forcé à l'accueil.
+        goHome()
     }
 
     private fun hideFallback() {
