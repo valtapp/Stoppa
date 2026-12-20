@@ -10,7 +10,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Stockage local (SQLite) : profils, plannings, limites d'écran et historique des blocages.
+ * Stockage local (SQLite) : profils, plannings, limites quotidiennes et historique des blocages.
  * Aucune donnée ne quitte le téléphone.
  */
 class StoppaStore private constructor(context: Context) :
@@ -45,10 +45,10 @@ class StoppaStore private constructor(context: Context) :
             )"""
         )
         db.execSQL(
-            "CREATE TABLE limits(pkg TEXT PRIMARY KEY, minutes INTEGER NOT NULL DEFAULT 0, streak_min INTEGER NOT NULL DEFAULT 0, opens INTEGER NOT NULL DEFAULT 0)"
+            """CREATE TABLE limits(pkg TEXT PRIMARY KEY, minutes INTEGER NOT NULL DEFAULT 0, streak_min INTEGER NOT NULL DEFAULT 0, opens INTEGER NOT NULL DEFAULT 0)"""
         )
         db.execSQL(
-            "CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, pkg TEXT NOT NULL, label TEXT NOT NULL, kind TEXT NOT NULL)"
+            """CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, pkg TEXT NOT NULL, label TEXT NOT NULL, kind TEXT NOT NULL)"""
         )
         seed(db)
     }
@@ -222,12 +222,22 @@ class StoppaStore private constructor(context: Context) :
 
     // ---------- Historique des blocages ----------
 
+    private var lastLogPkg: String? = null
+    private var lastLogAt = 0L
+
+    @Synchronized
     fun logEvent(pkg: String, label: String, kind: String) {
+        val now = System.currentTimeMillis()
+        // Les deux services de Stoppa peuvent détecter le même blocage à quelques instants
+        // d'intervalle : un seul événement est compté par blocage continu.
+        if (pkg == lastLogPkg && now - lastLogAt in 0 until 2000L) return
+        lastLogPkg = pkg
+        lastLogAt = now
         val db = writableDatabase
         db.insert(
             "events", null,
             ContentValues().apply {
-                put("ts", System.currentTimeMillis())
+                put("ts", now)
                 put("pkg", pkg)
                 put("label", label)
                 put("kind", kind)
