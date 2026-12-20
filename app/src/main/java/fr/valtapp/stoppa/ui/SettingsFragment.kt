@@ -57,10 +57,16 @@ class SettingsFragment : Fragment(), Refreshable {
         // ----- Accès et autorisations -----
         col.addView(Ui.sectionTitle(ctx, "Autorisations et accès"))
         val access = Ui.card(ctx, pad = 14)
+        val accessibilitySet = Permissions.isAccessibilityEnabled(ctx)
+        val accessibilityOn = accessibilitySet && Permissions.isAccessibilityConnected()
         access.addView(linkRow(
             ctx, "Service d'accessibilité",
-            if (Permissions.isAccessibilityEnabled(ctx)) "Actif" else "Inactif — obligatoire pour bloquer les applis",
-            Permissions.isAccessibilityEnabled(ctx)
+            when {
+                accessibilityOn -> "Actif"
+                accessibilitySet -> "Déconnecté — désactivez puis réactivez le service"
+                else -> "Inactif — obligatoire pour bloquer les applis"
+            },
+            accessibilityOn
         ) { SettingsIntents.openAccessibility(ctx) })
         access.addView(Ui.divider(ctx))
         access.addView(linkRow(
@@ -71,7 +77,7 @@ class SettingsFragment : Fragment(), Refreshable {
         access.addView(Ui.divider(ctx))
         access.addView(linkRow(
             ctx, "Afficher par-dessus les autres applis",
-            if (Permissions.canDrawOverlays(ctx)) "Actif" else "Inactif — écran de blocage",
+            if (Permissions.canDrawOverlays(ctx)) "Actif" else "Inactif — écran de blocage et limites sans accessibilité",
             Permissions.canDrawOverlays(ctx)
         ) { SettingsIntents.openOverlay(ctx) })
         access.addView(Ui.divider(ctx))
