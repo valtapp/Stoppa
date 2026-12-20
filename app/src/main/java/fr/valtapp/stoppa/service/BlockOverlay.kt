@@ -1,7 +1,6 @@
 package fr.valtapp.stoppa.service
 
-import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -22,12 +21,14 @@ import fr.valtapp.stoppa.engine.BlockEngine
 import fr.valtapp.stoppa.ui.Ui
 
 /**
- * Écran de blocage affiché par-dessus l'application bloquée, via le service d'accessibilité.
+ * Écran de blocage affiché par-dessus l'application bloquée.
+ * Il sert au service d'accessibilité (TYPE_ACCESSIBILITY_OVERLAY) et au service de surveillance
+ * (TYPE_APPLICATION_OVERLAY) quand le service d'accessibilité est coupé.
  * Il ne peut pas être fermé par le bouton Retour : seul le retour à l'accueil le fait disparaître.
  */
-class BlockOverlay(private val service: AccessibilityService) {
+class BlockOverlay(private val ctx: Context, private val goHome: () -> Unit) {
 
-    private val wm = service.getSystemService(WindowManager::class.java)
+    private val wm = ctx.getSystemService(WindowManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var root: View? = null
     private var titleView: TextView? = null
@@ -48,7 +49,7 @@ class BlockOverlay(private val service: AccessibilityService) {
         }
     }
 
-    private fun build(ctx: AccessibilityService): View {
+    private fun build(ctx: Context): View {
         val density = ctx.resources.displayMetrics.density
         fun d(v: Float) = (v * density + 0.5f).toInt()
 
@@ -144,7 +145,7 @@ class BlockOverlay(private val service: AccessibilityService) {
             minHeight = d(52f)
             setOnClickListener {
                 hide()
-                service.performGlobalAction(GLOBAL_ACTION_HOME)
+                goHome()
             }
         }
         col.addView(backHome, LinearLayout.LayoutParams(
@@ -165,9 +166,10 @@ class BlockOverlay(private val service: AccessibilityService) {
         return frame
     }
 
-    fun show(decision: BlockEngine.Decision) {
+    /** Affiche (ou met à jour) l'écran de blocage. Retourne true s'il est bien visible. */
+    fun show(decision: BlockEngine.Decision): Boolean {
         if (root == null) {
-            root = build(service)
+            root = build(ctx)
         }
         titleView?.text = decision.title.ifEmpty { "Bloqué" }
         reasonView?.text = decision.reason
@@ -176,7 +178,7 @@ class BlockOverlay(private val service: AccessibilityService) {
             badgeView?.text = "Profil · ${decision.profileName}"
             badgeView?.visibility = View.VISIBLE
         } else if (decision.strict) {
-            badgeView?.text = "🔒 Mode strict"
+            badgeView?.text = "\uD83D\uDD12 Mode strict"
             badgeView?.visibility = View.VISIBLE
         } else {
             badgeView?.visibility = View.GONE
@@ -200,6 +202,11 @@ class BlockOverlay(private val service: AccessibilityService) {
                 }
             }
             try {
+                val overlayType = if (ctx is android.accessibilityservice.AccessibilityService)
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                else
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                params.type = overlayType
                 wm.addView(root, params)
                 shown = true
                 handler.removeCallbacks(ticker)
@@ -208,6 +215,7 @@ class BlockOverlay(private val service: AccessibilityService) {
                 shown = false
             }
         }
+        return shown
     }
 
     fun updateStrict(remainingMs: Long) {
