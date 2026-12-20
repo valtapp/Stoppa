@@ -178,7 +178,7 @@ class BlockOverlay(private val ctx: Context, private val goHome: () -> Unit) {
             badgeView?.text = "Profil · ${decision.profileName}"
             badgeView?.visibility = View.VISIBLE
         } else if (decision.strict) {
-            badgeView?.text = "\uD83D\uDD12 Mode strict"
+            badgeView?.text = "🔒 Mode strict"
             badgeView?.visibility = View.VISIBLE
         } else {
             badgeView?.visibility = View.GONE
