@@ -55,6 +55,17 @@ object BlockEngine {
 
     fun isStrictTarget(pkg: String): Boolean = pkg in strictTargets
 
+    /** Fenêtres qui ne sont pas des applis : barre d'état, clavier, Stoppa lui-même. */
+    fun isSystemWindow(ctx: Context, pkg: String): Boolean {
+        if (pkg == ctx.packageName || pkg == "android" || pkg == "com.android.systemui") return true
+        return try {
+            val imm = ctx.getSystemService(InputMethodManager::class.java)
+            imm.enabledInputMethodList.any { it.packageName == pkg }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isNeverBlocked(ctx: Context, pkg: String): Boolean {
         if (pkg == ctx.packageName) return true
         if (pkg in alwaysAllowed) return true
