@@ -6,92 +6,83 @@ import android.content.Context
 import fr.valtapp.stoppa.data.Formatters
 import java.util.Calendar
 
-/** Temps d'écran par appli à partir de l'accès à l'usage Android. */
+/**
+ * Temps d'écran par appli à partir de l'accès à l'usage Android.
+ * Toutes les mesures (statistiques, limites, appli au premier plan) viennent
+ * du même calcul ([UsageAnalyzer]) pour que ce qui est affiché soit exactement
+ * ce qui est appliqué.
+ */
 object UsageTracker {
 
     data class AppUsage(val pkg: String, val ms: Long)
 
     data class DayTotal(val dayStart: Long, val ms: Long)
 
-    /** Temps d'utilisation aujourd'hui, par appli. */
-    fun todayUsage(ctx: Context): Map<String, Long> {
-        val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return emptyMap()
-        val now = System.currentTimeMillis()
-        val start = Formatters.startOfDay(now)
-        val events: UsageEvents = try {
-            usm.queryEvents(start, now)
-        } catch (e: Exception) {
-            return emptyMap()
-        }
-        val totals = HashMap<String, Long>()
-        val event = UsageEvents.Event()
-        var currentPkg: String? = null
-        var currentStart = 0L
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            val type = event.eventType
-            val pkg = event.packageName ?: continue
-            when (type) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    if (currentPkg != null && currentPkg != pkg) {
-                        totals[currentPkg] = (totals[currentPkg] ?: 0L) + (event.timeStamp - currentStart).coerceAtLeast(0)
-                    }
-                    if (currentPkg != pkg) {
-                        currentPkg = pkg
-                        currentStart = event.timeStamp
-                    }
-                }
-                UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    if (currentPkg == pkg) {
-                        totals[pkg] = (totals[pkg] ?: 0L) + (event.timeStamp - currentStart).coerceAtLeast(0)
-                        currentPkg = null
-                    }
-                }
-            }
-        }
-        if (currentPkg != null) {
-            totals[currentPkg] = (totals[currentPkg] ?: 0L) + (now - currentStart).coerceAtLeast(0)
-        }
-        return totals
-    }
+    /** Heures lues avant minuit pour retrouver une session commencée la veille. */
+    private const val LOOKBACK_MS = 6L * 3600_000L
+    private const val CACHE_MS = 1000L
 
-    fun todayUsageMs(ctx: Context, pkg: String): Long = todayUsage(ctx)[pkg] ?: 0L
-
-    private var cachePkg: String? = null
-    private var cacheDayStart = -1L
+    private var cacheDay = -1L
     private var cacheAt = 0L
-    private var cacheStats: UsageAnalyzer.Stats? = null
+    private var cache: UsageAnalyzer.DayResult? = null
 
     /**
-     * Temps total du jour, temps d'affilé en cours et nombre d'ouvertures du jour pour une appli.
-     * Résultat mis en cache 1,5 s pour ne pas relire les événements à chaque vérification.
+     * Analyse de la journée en cours : temps total et ouvertures par appli,
+     * appli au premier plan. Résultat mis en cache 1 s.
      */
     @Synchronized
-    fun todayAppStats(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()): UsageAnalyzer.Stats {
+    fun dayStats(ctx: Context, now: Long = System.currentTimeMillis()): UsageAnalyzer.DayResult {
         val start = Formatters.startOfDay(now)
-        val cached = cacheStats
-        if (cached != null && cachePkg == pkg && cacheDayStart == start && now >= cacheAt && now - cacheAt < 1500L) {
-            return cached
-        }
-        val usm = ctx.getSystemService(UsageStatsManager::class.java)
-            ?: return UsageAnalyzer.Stats(0L, 0L, 0)
-        val events = try {
-            usm.queryEvents(start, now)
+        val cached = cache
+        if (cached != null && cacheDay == start && now >= cacheAt && now - cacheAt < CACHE_MS) return cached
+        val usm = ctx.getSystemService(UsageStatsManager::class.java) ?: return emptyResult()
+        val events: UsageEvents = try {
+            usm.queryEvents(maxOf(0L, start - LOOKBACK_MS), now)
         } catch (e: Exception) {
-            return UsageAnalyzer.Stats(0L, 0L, 0)
+            return emptyResult()
         }
-        val analyzer = UsageAnalyzer(pkg)
+        val analyzer = UsageAnalyzer(start)
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             analyzer.onEvent(event.timeStamp, event.eventType, event.packageName)
         }
-        val stats = analyzer.finish(now)
-        cachePkg = pkg
-        cacheDayStart = start
+        val result = analyzer.finish(now)
+        cacheDay = start
         cacheAt = now
-        cacheStats = stats
-        return stats
+        cache = result
+        return result
+    }
+
+    private fun emptyResult(): UsageAnalyzer.DayResult =
+        UsageAnalyzer.DayResult(emptyMap(), emptyMap(), null, 0L, false)
+
+    /** Temps d'utilisation aujourd'hui, par appli. */
+    fun todayUsage(ctx: Context): Map<String, Long> = dayStats(ctx).totals
+
+    fun todayUsageMs(ctx: Context, pkg: String): Long = dayStats(ctx).totals[pkg] ?: 0L
+
+    /** Temps total du jour, temps d'affilé en cours et nombre d'ouvertures du jour pour une appli. */
+    fun todayAppStats(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()): UsageAnalyzer.Stats =
+        dayStats(ctx, now).statsFor(pkg, now)
+
+    /** Appli au premier plan d'après l'usage, ou null si l'écran est éteint ou verrouillé. */
+    fun foregroundPkg(ctx: Context, now: Long = System.currentTimeMillis()): String? {
+        val d = dayStats(ctx, now)
+        return if (d.foregroundPaused) null else d.foregroundPkg
+    }
+
+    /** Applis système, lanceur et Stoppa : exclus du temps d'écran affiché. */
+    fun isExcludedFromTotal(ctx: Context, pkg: String): Boolean {
+        return pkg == ctx.packageName || pkg == "android" || pkg == "com.android.systemui" ||
+            pkg.contains("launcher", true) || pkg.contains("inputmethod", true)
+    }
+
+    /** Temps d'écran du jour hors applis système, lanceur et Stoppa. */
+    fun todayVisibleTotal(ctx: Context, now: Long = System.currentTimeMillis()): Long {
+        return dayStats(ctx, now).totals.entries
+            .filter { !isExcludedFromTotal(ctx, it.key) && it.value >= 1000L }
+            .sumOf { it.value }
     }
 
     /** Totaux des [days] derniers jours (du plus ancien au plus récent), calculés depuis les événements d'usage. */
@@ -112,7 +103,8 @@ object UsageTracker {
         val lastDay = Formatters.startOfDay(now)
         if (usm == null) return result.map { DayTotal(it.key, it.value) }
 
-        fun addInterval(startTs: Long, endTs: Long) {
+        fun addInterval(pkg: String, startTs: Long, endTs: Long) {
+            if (isExcludedFromTotal(ctx, pkg)) return
             var a = startTs
             while (a < endTs) {
                 val day = Formatters.startOfDay(a)
@@ -142,7 +134,7 @@ object UsageTracker {
             when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
                     if (currentPkg != null && currentPkg != pkg) {
-                        addInterval(currentStart, event.timeStamp)
+                        addInterval(currentPkg, currentStart, event.timeStamp)
                     }
                     if (currentPkg != pkg) {
                         currentPkg = pkg
@@ -151,13 +143,13 @@ object UsageTracker {
                 }
                 UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> {
                     if (currentPkg == pkg) {
-                        addInterval(currentStart, event.timeStamp)
+                        addInterval(pkg, currentStart, event.timeStamp)
                         currentPkg = null
                     }
                 }
             }
         }
-        if (currentPkg != null) addInterval(currentStart, now)
+        if (currentPkg != null) addInterval(currentPkg, currentStart, now)
         return result.map { DayTotal(it.key, it.value.coerceAtLeast(0)) }
     }
 
