@@ -19,32 +19,39 @@ class StoppaAccessibilityService : AccessibilityService() {
     private var overlay: BlockOverlay? = null
     private val handler = Handler(Looper.getMainLooper())
     private var lastPkg: String? = null
-    private var lastLoggedPkg: String? = null
-    private var lastLoggedAt = 0L
     private var lastEvaluation = 0L
     private var blockedPkg: String? = null
     private var lastPage: BlockEngine.PageInfo? = null
     private var lastPagePkg: String? = null
 
-    private val debounce = Runnable { evaluateCurrent() }
+    private val debounce = Runnable {
+        try {
+            evaluateCurrent()
+        } catch (_: Exception) {
+        }
+    }
 
     /** Vérification régulière pendant l'utilisation, pour bloquer dès que le temps d'affilé est atteint. */
     private val periodicCheck = object : Runnable {
         override fun run() {
-            if (lastPkg != null && overlay?.visible() != true) evaluateCurrent(force = true, reusePage = true)
-            handler.postDelayed(this, 3000)
+            try {
+                if (lastPkg != null && overlay?.visible() != true) evaluateCurrent(force = true, reusePage = true)
+            } catch (_: Exception) {
+            } finally {
+                handler.postDelayed(this, 2000)
+            }
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        overlay = BlockOverlay(this).also { ov ->
+        overlay = BlockOverlay(this) { performGlobalAction(GLOBAL_ACTION_HOME) }.also { ov ->
             ov.onTick = { if (ov.visible()) evaluateCurrent(force = true) }
         }
         StoppaMonitorService.start(this)
         handler.removeCallbacks(periodicCheck)
-        handler.postDelayed(periodicCheck, 3000)
+        handler.postDelayed(periodicCheck, 2000)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -94,14 +101,18 @@ class StoppaAccessibilityService : AccessibilityService() {
                 lastPagePkg = null
             }
         }
-        val decision = BlockEngine.evaluate(this, pkg, page, now)
+        val decision = try {
+            BlockEngine.evaluate(this, pkg, page, now)
+        } catch (_: Exception) {
+            return
+        }
 
         if (decision.blocked) {
+            // Un seul événement par blocage continu, pour que le compteur soit juste.
+            val isNewBlock = blockedPkg != pkg
             ov.show(decision)
             blockedPkg = pkg
-            if (lastLoggedPkg != pkg || now - lastLoggedAt > 20_000) {
-                lastLoggedPkg = pkg
-                lastLoggedAt = now
+            if (isNewBlock) {
                 try {
                     StoppaStore.get(this).logEvent(pkg, decision.title.ifEmpty { "Appli bloquée" }, decision.reason)
                 } catch (_: Exception) {
