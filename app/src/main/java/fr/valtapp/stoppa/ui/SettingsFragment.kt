@@ -63,7 +63,7 @@ class SettingsFragment : Fragment(), Refreshable {
             ctx, "Service d'accessibilité",
             when {
                 accessibilityOn -> "Actif"
-                accessibilitySet -> "Déconnecté — désactivez puis réactivez le service"
+                accessibilitySet -> "Déconnecté — désactivez puis réactivez le service (ou autorisez les paramètres restreints)"
                 else -> "Inactif — obligatoire pour bloquer les applis"
             },
             accessibilityOn
