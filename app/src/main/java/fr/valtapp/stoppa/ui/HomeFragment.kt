@@ -51,7 +51,8 @@ class HomeFragment : Fragment(), Refreshable {
         val ctx = requireContext()
         val activity = requireActivity() as AppCompatActivity
         val session = Prefs.session(ctx)
-        val accessibilityOn = Permissions.isAccessibilityEnabled(ctx)
+        val accessibilitySet = Permissions.isAccessibilityEnabled(ctx)
+        val accessibilityOn = accessibilitySet && Permissions.isAccessibilityConnected()
 
         // ----- En-tête -----
         val header = Ui.hbox(ctx)
@@ -74,7 +75,7 @@ class HomeFragment : Fragment(), Refreshable {
         })
 
         // ----- Explication du service d'accessibilité -----
-        if (!accessibilityOn) {
+        if (!accessibilitySet) {
             val card = Ui.card(ctx).apply {
                 setCardBackgroundColor(Ui.ACCENT_SOFT)
                 setStrokeColor(Ui.ACCENT)
@@ -88,6 +89,22 @@ class HomeFragment : Fragment(), Refreshable {
                 14f, Ui.TEXT
             ).apply { setPadding(0, Ui.dp(ctx, 10f), 0, Ui.dp(ctx, 14f)) })
             val btn = Ui.button(ctx, "Ouvrir le réglage d'accessibilité")
+            btn.setOnClickListener { SettingsIntents.openAccessibility(ctx) }
+            card.addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            col.addView(card)
+        } else if (!accessibilityOn) {
+            val card = Ui.card(ctx).apply {
+                setCardBackgroundColor(Ui.ACCENT_SOFT)
+                setStrokeColor(Ui.ACCENT)
+            }
+            card.addView(Ui.tv(ctx, "Service d'accessibilité déconnecté", 17f, Ui.TEXT, bold = true))
+            card.addView(Ui.tv(
+                ctx,
+                "Android coupe souvent le service d'accessibilité après une mise à jour ou un arrêt forcé. Le réglage peut encore sembler activé alors que Stoppa ne surveille plus les applis.\n\n" +
+                    "Ouvrez le réglage d'accessibilité, désactivez « Stoppa », puis réactivez-le. En attendant, Stoppa continue de bloquer les applis (profils et limites) grâce à l'accès à l'usage et à l'affichage par-dessus les autres applis, si ces deux accès sont autorisés.",
+                14f, Ui.TEXT
+            ).apply { setPadding(0, Ui.dp(ctx, 10f), 0, Ui.dp(ctx, 14f)) })
+            val btn = Ui.button(ctx, "Réactiver l'accessibilité")
             btn.setOnClickListener { SettingsIntents.openAccessibility(ctx) }
             card.addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             col.addView(card)
@@ -150,7 +167,7 @@ class HomeFragment : Fragment(), Refreshable {
             }
             val start = Ui.button(ctx, "Bloquer maintenant")
             start.setOnClickListener {
-                if (!Permissions.isAccessibilityEnabled(ctx)) {
+                if (!accessibilityOn) {
                     Toast.makeText(ctx, "Activez d'abord le service d'accessibilité.", Toast.LENGTH_LONG).show()
                     SettingsIntents.openAccessibility(ctx)
                 } else {
@@ -171,7 +188,11 @@ class HomeFragment : Fragment(), Refreshable {
 
         statusCard.addView(statusRow(
             ctx, "Service d'accessibilité",
-            if (accessibilityOn) "Actif : Stoppa voit l'appli affichée et peut la bloquer." else "Inactif : indispensable pour bloquer les applis et les sites.",
+            when {
+                accessibilityOn -> "Actif : Stoppa voit l'appli affichée et peut la bloquer."
+                accessibilitySet -> "Déconnecté : désactivez puis réactivez Stoppa dans Accessibilité."
+                else -> "Inactif : indispensable pour bloquer les applis et les sites."
+            },
             accessibilityOn, if (accessibilityOn) "Gérer" else "Activer"
         ) { SettingsIntents.openAccessibility(ctx) })
         statusCard.addView(Ui.divider(ctx))
@@ -183,7 +204,7 @@ class HomeFragment : Fragment(), Refreshable {
         statusCard.addView(Ui.divider(ctx))
         statusCard.addView(statusRow(
             ctx, "Affichage par-dessus les autres applis",
-            if (overlayOn) "Actif : l'écran de blocage peut s'afficher." else "Recommandé pour un affichage de blocage fiable.",
+            if (overlayOn) "Actif : l'écran de blocage peut s'afficher, et les limites bloquent même si l'accessibilité est coupée." else "À autoriser : écran de blocage et blocage des limites sans accessibilité.",
             overlayOn, if (overlayOn) "Gérer" else "Autoriser"
         ) { SettingsIntents.openOverlay(ctx) })
         statusCard.addView(Ui.divider(ctx))
@@ -214,7 +235,7 @@ class HomeFragment : Fragment(), Refreshable {
         // ----- Aujourd'hui -----
         col.addView(Ui.sectionTitle(ctx, "Aujourd'hui"))
         val todayCard = Ui.card(ctx)
-        val total = if (usageOn) UsageTracker.todayUsage(ctx).values.sum() else 0L
+        val total = if (usageOn) UsageTracker.todayVisibleTotal(ctx) else 0L
         val blocks = StoppaStore.get(ctx).countBlocksToday()
         val row = Ui.hbox(ctx)
         val left = Ui.vbox(ctx)
