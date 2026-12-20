@@ -74,7 +74,7 @@ class StatsFragment : Fragment(), Refreshable {
         }
 
         val usageMap: Map<String, Long> = if (usageAccess) UsageTracker.todayUsage(ctx) else emptyMap()
-        val totalToday = usageMap.values.sum()
+        val totalToday = if (usageAccess) UsageTracker.todayVisibleTotal(ctx) else 0L
         val week = if (usageAccess) UsageTracker.dailyTotals(ctx, 7) else emptyList()
         val blocksToday = store.countBlocksToday()
         val blocksWeek = store.countBlocksSince(System.currentTimeMillis() - 7L * 86400000L)
@@ -148,7 +148,7 @@ class StatsFragment : Fragment(), Refreshable {
             })
         } else {
             val limits = store.getLimits()
-            val byPkg = usageMap.entries.filter { it.value >= 1000 && !isSystemPkg(it.key) }.sortedByDescending { it.value }
+            val byPkg = usageMap.entries.filter { it.value >= 1000 && !UsageTracker.isExcludedFromTotal(ctx, it.key) }.sortedByDescending { it.value }
             val listed = ArrayList<Triple<String, String, Long>>()
             val known = apps.associateBy { it.pkg }
             for (e in byPkg) {
@@ -227,8 +227,4 @@ class StatsFragment : Fragment(), Refreshable {
         col.addView(blocksCard)
     }
 
-    private fun isSystemPkg(pkg: String): Boolean {
-        return pkg == "com.android.systemui" || pkg == requireContext().packageName || pkg == "android" ||
-            pkg.contains("launcher", true) || pkg.contains("inputmethod", true)
-    }
 }
