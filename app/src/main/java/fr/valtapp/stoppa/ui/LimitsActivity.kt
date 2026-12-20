@@ -14,6 +14,7 @@ import fr.valtapp.stoppa.data.AppLimits
 import fr.valtapp.stoppa.data.Formatters
 import fr.valtapp.stoppa.data.StoppaStore
 import fr.valtapp.stoppa.engine.Prefs
+import fr.valtapp.stoppa.engine.UsageAnalyzer
 import fr.valtapp.stoppa.engine.UsageTracker
 import fr.valtapp.stoppa.util.AppInfo
 import fr.valtapp.stoppa.util.AppLabels
@@ -26,6 +27,7 @@ class LimitsActivity : AppCompatActivity() {
     private lateinit var container: LinearLayout
     private var apps: List<AppInfo> = emptyList()
     private var usage: Map<String, Long> = emptyMap()
+    private var dayStats: UsageAnalyzer.DayResult? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,11 +68,14 @@ class LimitsActivity : AppCompatActivity() {
         val locked = Prefs.isStrictActive(ctx)
         val store = StoppaStore.get(ctx)
         val limits = store.getLimits()
-        usage = if (Permissions.hasUsageAccess(ctx)) UsageTracker.todayUsage(ctx) else emptyMap()
+        val day = if (Permissions.hasUsageAccess(ctx)) UsageTracker.dayStats(ctx) else null
+        dayStats = day
+        usage = day?.totals ?: emptyMap()
+        val now = System.currentTimeMillis()
 
         container.addView(Ui.tv(
             ctx,
-            "Définissez vos limites par appli : temps maximal par jour, temps maximal d'affilé et nombre d'ouvertures par jour. Le temps quotidien et les ouvertures se remettent à zéro chaque jour. Le temps d'affilé repart à zéro quand vous quittez l'appli. L'accès à l'usage est nécessaire pour mesurer le temps d'écran et les ouvertures.",
+            "Définissez vos limites par appli : temps maximal par jour, temps maximal d'affilé et nombre d'ouvertures par jour. Le temps quotidien et les ouvertures se remettent à zéro chaque jour. Le temps d'affilé repart à zéro quand vous quittez l'appli. L'accès à l'usage est nécessaire pour mesurer le temps d'écran et les ouvertures ; l'affichage par-dessus les autres applis permet de bloquer les limites même si le service d'accessibilité est coupé.",
             14f, Ui.MUTED
         ).apply { setPadding(0, Ui.dp(ctx, 4f), 0, Ui.dp(ctx, 14f)) })
 
@@ -115,7 +120,7 @@ class LimitsActivity : AppCompatActivity() {
             col.addView(Ui.tv(ctx, app.label, 15f, Ui.TEXT, bold = true))
             val used = usage[app.pkg] ?: 0L
             val lim = limits[app.pkg] ?: AppLimits()
-            val sub = summary(lim, used, Permissions.hasUsageAccess(ctx))
+            val sub = summary(lim, day?.statsFor(app.pkg, now), day != null)
             col.addView(Ui.tv(ctx, sub, 12.5f, if (lim.hasAny) Ui.ACCENT else Ui.MUTED).apply {
                 setPadding(0, Ui.dp(ctx, 3f), 0, 0)
             })
@@ -143,9 +148,13 @@ class LimitsActivity : AppCompatActivity() {
         container.addView(card)
     }
 
-    private fun summary(lim: AppLimits, usedMs: Long, usageAccess: Boolean): String {
+    private fun summary(lim: AppLimits, stats: UsageAnalyzer.Stats?, usageAccess: Boolean): String {
         val parts = ArrayList<String>()
-        if (usageAccess) parts.add("${Formatters.duration(usedMs)} aujourd'hui")
+        if (usageAccess && stats != null) {
+            parts.add("${Formatters.duration(stats.totalMs)} aujourd'hui")
+            parts.add("${stats.opens} ouverture(s)")
+            if (stats.streakMs >= 60_000L) parts.add("affilé ${Formatters.duration(stats.streakMs)}")
+        }
         if (lim.minutes > 0) parts.add("Jour : ${lim.minutes} min")
         if (lim.streakMinutes > 0) parts.add("Affilé : ${lim.streakMinutes} min")
         if (lim.opens > 0) parts.add("Ouvertures : ${lim.opens}/jour")
