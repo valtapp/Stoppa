@@ -22,20 +22,49 @@ import fr.valtapp.stoppa.engine.BlockEngine
 import fr.valtapp.stoppa.engine.Prefs
 import fr.valtapp.stoppa.engine.ScheduleEngine
 import fr.valtapp.stoppa.engine.Session
+import fr.valtapp.stoppa.engine.UsageTracker
 import fr.valtapp.stoppa.engine.WifiHelper
 import fr.valtapp.stoppa.ui.MainActivity
+import fr.valtapp.stoppa.util.Permissions
 
 /**
  * Service de premier plan : garde Stoppa en vie, surveille la fin du mode strict,
  * et affiche l'état du blocage dans une notification discrète.
+ *
+ * Il sert aussi de secours quand le service d'accessibilité est coupé par Android
+ * (souvent après une mise à jour ou un arrêt forcé) : il lit l'appli au premier plan
+ * avec l'accès à l'usage et affiche l'écran de blocage par-dessus les autres applis
+ * pour les profils et les limites. Le blocage des sites reste assuré par le service
+ * d'accessibilité.
  */
 class StoppaMonitorService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
+
+    private var fallbackOverlay: BlockOverlay? = null
+    private var fallbackPkg: String? = null
+    private var fallbackReason: String? = null
+
     private val ticker = object : Runnable {
         override fun run() {
-            doTick()
-            handler.postDelayed(this, 5000)
+            try {
+                doTick()
+            } catch (_: Exception) {
+            } finally {
+                handler.postDelayed(this, 5000)
+            }
+        }
+    }
+
+    /** Vérification rapide de l'appli au premier plan pour le blocage de secours. */
+    private val guardTicker = object : Runnable {
+        override fun run() {
+            try {
+                fallbackTick()
+            } catch (_: Exception) {
+            } finally {
+                handler.postDelayed(this, 1500)
+            }
         }
     }
 
@@ -57,6 +86,8 @@ class StoppaMonitorService : Service() {
         doTick()
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 5000)
+        handler.removeCallbacks(guardTicker)
+        handler.postDelayed(guardTicker, 1500)
         return START_STICKY
     }
 
@@ -70,6 +101,72 @@ class StoppaMonitorService : Service() {
         try {
             val nm = getSystemService(NotificationManager::class.java)
             nm.notify(NOTIF_ID, buildNotification(text))
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Blocage de secours quand le service d'accessibilité n'est pas connecté.
+     * Sans lui, les limites et les profils ne bloquent plus rien après une mise à jour
+     * ou un arrêt du service par le système.
+     */
+    private fun fallbackTick() {
+        if (StoppaAccessibilityService.instance != null) {
+            hideFallback()
+            return
+        }
+        if (!Permissions.canDrawOverlays(this) || !Permissions.hasUsageAccess(this)) {
+            hideFallback()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val pkg = UsageTracker.foregroundPkg(this, now)
+        if (pkg == null || pkg == packageName) {
+            hideFallback()
+            return
+        }
+        val decision = BlockEngine.evaluate(this, pkg, null, now)
+        if (!decision.blocked) {
+            hideFallback()
+            return
+        }
+        val overlay = fallbackOverlay ?: BlockOverlay(this) { goHome() }.also { o ->
+            o.onTick = {
+                try {
+                    fallbackTick()
+                } catch (_: Exception) {
+                }
+            }
+            fallbackOverlay = o
+        }
+        val isNewBlock = fallbackPkg != pkg || fallbackReason != decision.reason
+        overlay.show(decision)
+        fallbackPkg = pkg
+        fallbackReason = decision.reason
+        if (isNewBlock) {
+            try {
+                StoppaStore.get(this).logEvent(pkg, decision.title.ifEmpty { "Appli bloquée" }, decision.reason)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun hideFallback() {
+        try {
+            fallbackOverlay?.let { if (it.visible()) it.hide() }
+        } catch (_: Exception) {
+        }
+        fallbackPkg = null
+        fallbackReason = null
+    }
+
+    private fun goHome() {
+        hideFallback()
+        try {
+            val home = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(home)
         } catch (_: Exception) {
         }
     }
@@ -122,6 +219,11 @@ class StoppaMonitorService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        try {
+            fallbackOverlay?.destroy()
+        } catch (_: Exception) {
+        }
+        fallbackOverlay = null
         super.onDestroy()
     }
 
